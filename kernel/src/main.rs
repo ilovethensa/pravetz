@@ -60,6 +60,7 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
     println!("Now I can print as much as I want!");
 
     writeln!(port, "\n=(^.^)= meow\n").unwrap();
+
     loop {}
 }
 
