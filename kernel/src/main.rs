@@ -5,7 +5,7 @@ use bootloader_api::{BootInfo, entry_point};
 use core::fmt::Write;
 
 mod framebuffer;
-use framebuffer::FrameBufferWriter;
+use framebuffer::init;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -36,22 +36,24 @@ pub fn serial() -> uart_16550::SerialPort {
 entry_point!(kernel_main);
 
 fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
+    kernel::init();
     let mut port = serial();
 
     match boot_info.framebuffer.as_ref() {
         Some(_) => {
             if let Some(framebuffer) = boot_info.framebuffer.as_mut() {
                 let info = framebuffer.info();
-                let mut writer = FrameBufferWriter::new(framebuffer.buffer_mut(), info);
+                init(framebuffer.buffer_mut(), info);
 
-                writeln!(writer, "Entered kernel!").unwrap();
-                writeln!(writer, "\n=(^.^)= meow\n").unwrap();
+                println!("Entered kernel!");
+                println!("=(^.^)= meow");
             }
         }
         None => {}
     }
 
     writeln!(port, "\n=(^.^)= meow\n").unwrap();
+    x86_64::instructions::interrupts::int3();
     loop {}
     exit_qemu(QemuExitCode::Success);
 }

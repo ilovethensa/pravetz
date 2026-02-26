@@ -3,6 +3,9 @@ use core::{fmt, ptr};
 use noto_sans_mono_bitmap::{
     get_raster, get_raster_width, FontWeight, RasterHeight, RasterizedChar,
 };
+use spin::Mutex;
+
+static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
 
 const LINE_SPACING: usize = 2;
 const LETTER_SPACING: usize = 0;
@@ -118,4 +121,26 @@ impl fmt::Write for FrameBufferWriter {
         }
         Ok(())
     }
+}
+
+pub fn init(framebuffer: &'static mut [u8], info: FrameBufferInfo) {
+    *WRITER.lock() = Some(FrameBufferWriter::new(framebuffer, info));
+}
+
+pub fn _print(args: fmt::Arguments) {
+    use core::fmt::Write;
+    if let Some(ref mut writer) = *WRITER.lock() {
+        let _ = writer.write_fmt(args);
+    }
+}
+
+#[macro_export]
+macro_rules! print {
+    ($($arg:tt)*) => ($crate::framebuffer::_print(format_args!($($arg)*)));
+}
+
+#[macro_export]
+macro_rules! println {
+    () => ($crate::print!("\n"));
+    ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
 }
