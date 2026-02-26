@@ -1,6 +1,6 @@
 #![no_std]
 #![feature(abi_x86_interrupt)]
-
+#[macro_use]
 pub mod framebuffer;
 pub mod interrupts;
 

@@ -4,6 +4,7 @@
 use bootloader_api::{BootInfo, entry_point};
 use core::fmt::Write;
 
+#[macro_use]
 mod framebuffer;
 use framebuffer::init;
 
@@ -36,26 +37,19 @@ pub fn serial() -> uart_16550::SerialPort {
 entry_point!(kernel_main);
 
 fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
-    kernel::init();
     let mut port = serial();
 
-    match boot_info.framebuffer.as_ref() {
-        Some(_) => {
-            if let Some(framebuffer) = boot_info.framebuffer.as_mut() {
-                let info = framebuffer.info();
-                init(framebuffer.buffer_mut(), info);
-
-                println!("Entered kernel!");
-                println!("=(^.^)= meow");
-            }
-        }
-        None => {}
+    if let Some(framebuffer) = boot_info.framebuffer.as_mut() {
+        let info = framebuffer.info();
+        init(framebuffer.buffer_mut(), info);
     }
 
+    println!("Entered kernel!");
+    println!("=(^.^)= meow");
+    println!("Now I can print as much as I want!");
+
     writeln!(port, "\n=(^.^)= meow\n").unwrap();
-    x86_64::instructions::interrupts::int3();
     loop {}
-    exit_qemu(QemuExitCode::Success);
 }
 
 /// This function is called on panic.
