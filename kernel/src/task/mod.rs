@@ -11,7 +11,6 @@ use core::{
 };
 
 pub mod executor;
-pub mod shell;
 
 /// A unique identifier for a task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

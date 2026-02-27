@@ -17,6 +17,7 @@ pub mod log;
 pub mod memory;
 pub mod serial;
 pub mod task;
+pub mod shell;
 
 #[alloc_error_handler]
 fn alloc_error(layout: core::alloc::Layout) -> ! {

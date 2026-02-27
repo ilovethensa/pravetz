@@ -164,6 +164,26 @@ pub fn clear() {
     }
 }
 
+pub fn hide_cursor() {
+    let mut visible = CURSOR_VISIBLE.lock();
+    if let Some(ref mut writer) = *WRITER.lock() {
+        if !*visible {
+            writer.erase_cursor();
+        }
+    }
+    *visible = false;
+}
+
+pub fn show_cursor() {
+    let mut visible = CURSOR_VISIBLE.lock();
+    if let Some(ref mut writer) = *WRITER.lock() {
+        if *visible {
+            writer.draw_cursor();
+        }
+    }
+    *visible = true;
+}
+
 pub fn toggle_cursor() {
     let mut visible = CURSOR_VISIBLE.lock();
     if let Some(ref mut writer) = *WRITER.lock() {
@@ -178,9 +198,11 @@ pub fn toggle_cursor() {
 
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
+    hide_cursor();
     if let Some(ref mut writer) = *WRITER.lock() {
         let _ = writer.write_fmt(args);
     }
+    show_cursor();
 }
 
 #[macro_export]

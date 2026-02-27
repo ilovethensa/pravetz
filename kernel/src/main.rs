@@ -88,7 +88,7 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
     log::info!("Launching executor...");
     let mut executor = executor::Executor::new();
     log::info!("Launching shell task...");
-    executor.spawn(Task::new(kernel::task::shell::run_shell()));
+    executor.spawn(Task::new(kernel::shell::run_shell()));
     log::info!("System is online!");
 
     executor.run();
