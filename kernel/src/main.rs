@@ -1,12 +1,16 @@
 #![no_std] // don't link the Rust standard library
 #![no_main] // disable all Rust-level entry points
 
-use bootloader_api::{BootInfo, entry_point};
+use bootloader_api::{BootInfo, BootloaderConfig, config::Mapping, entry_point};
 use core::fmt::Write;
+use kernel::{init, println};
 
-#[macro_use]
-mod framebuffer;
-use framebuffer::init;
+pub static BOOTLOADER_CONFIG: BootloaderConfig = {
+    let mut config = BootloaderConfig::new_default();
+    // Ask the bootloader to map physical memory at a dynamically chosen virtual address
+    config.mappings.physical_memory = Some(Mapping::Dynamic);
+    config
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -34,15 +38,12 @@ pub fn serial() -> uart_16550::SerialPort {
     port
 }
 
-entry_point!(kernel_main);
+entry_point!(kernel_main, config = &BOOTLOADER_CONFIG);
 
 fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
     let mut port = serial();
 
-    if let Some(framebuffer) = boot_info.framebuffer.as_mut() {
-        let info = framebuffer.info();
-        init(framebuffer.buffer_mut(), info);
-    }
+    kernel::init(boot_info);
     println!(
         r#"
  /$$$$$$$  /$$$$$$$   /$$$$$$  /$$    /$$ /$$$$$$$$ /$$$$$$$$ /$$$$$$$$

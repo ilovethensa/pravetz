@@ -1,4 +1,4 @@
-use crate::gdt;
+use crate::interrupts::gdt;
 use crate::println;
 use lazy_static::lazy_static;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
