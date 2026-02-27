@@ -10,6 +10,7 @@ use x86_64::VirtAddr;
 
 #[macro_use]
 pub mod interrupts;
+pub mod drivers;
 pub mod graphics;
 pub mod memory;
 
@@ -33,5 +34,19 @@ pub fn init(boot_info: &'static mut BootInfo) {
     let physical_memory_offset = boot_info.physical_memory_offset.take().unwrap();
 
     // This call initializes the HEAP used by the global allocator above
-    memory::init(&boot_info.memory_regions, physical_memory_offset);
+    let (mut mapper, mut allocator) =
+        memory::init(&boot_info.memory_regions, physical_memory_offset);
+
+    let rsdp_addr = boot_info
+        .rsdp_addr
+        .take()
+        .expect("Failed to find RSDP address");
+    unsafe {
+        drivers::init(
+            rsdp_addr as usize,
+            VirtAddr::new(physical_memory_offset),
+            &mut mapper,
+            &mut allocator,
+        );
+    }
 }
