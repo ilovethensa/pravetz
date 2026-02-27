@@ -6,7 +6,19 @@ use noto_sans_mono_bitmap::{
 use spin::Mutex;
 
 static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
-static CURSOR_VISIBLE: Mutex<bool> = Mutex::new(true);
+static CURSOR_STATE: Mutex<CursorState> = Mutex::new(CursorState {
+    visible: true,
+    x_pos: 0,
+    y_pos: 0,
+    print_in_progress: false,
+});
+
+struct CursorState {
+    visible: bool,
+    x_pos: usize,
+    y_pos: usize,
+    print_in_progress: bool,
+}
 
 const LINE_SPACING: usize = 2;
 const LETTER_SPACING: usize = 0;
@@ -27,8 +39,8 @@ fn get_char_raster(c: char) -> RasterizedChar {
 pub struct FrameBufferWriter {
     framebuffer: &'static mut [u8],
     info: FrameBufferInfo,
-    x_pos: usize,
-    y_pos: usize,
+    pub x_pos: usize,
+    pub y_pos: usize,
 }
 
 impl FrameBufferWriter {
@@ -88,7 +100,6 @@ impl FrameBufferWriter {
     fn backspace(&mut self) {
         if self.x_pos > BORDER_PADDING {
             self.x_pos -= CHAR_RASTER_WIDTH + LETTER_SPACING;
-            // Clear the character position
             for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
                 for x in 0..CHAR_RASTER_WIDTH {
                     self.write_pixel(self.x_pos + x, self.y_pos + y, 0);
@@ -108,9 +119,10 @@ impl FrameBufferWriter {
 
     fn write_pixel(&mut self, x: usize, y: usize, intensity: u8) {
         let pixel_offset = y * self.info.stride + x;
+        let amber = (255u16 * intensity as u16 / 255u16) as u8;
         let color = match self.info.pixel_format {
-            PixelFormat::Rgb => [intensity, intensity, intensity / 2, 0],
-            PixelFormat::Bgr => [intensity / 2, intensity, intensity, 0],
+            PixelFormat::Rgb => [amber, amber / 2, 0, 0],
+            PixelFormat::Bgr => [0, amber / 2, amber, 0],
             PixelFormat::U8 => [if intensity > 200 { 0xf } else { 0 }, 0, 0, 0],
             other => {
                 self.info.pixel_format = PixelFormat::Rgb;
@@ -122,23 +134,6 @@ impl FrameBufferWriter {
         self.framebuffer[byte_offset..(byte_offset + bytes_per_pixel)]
             .copy_from_slice(&color[..bytes_per_pixel]);
         let _ = unsafe { ptr::read_volatile(&self.framebuffer[byte_offset]) };
-    }
-
-    fn draw_cursor(&mut self) {
-        let color = [0xFF, 0xFF, 0xFF, 0]; // White
-        for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
-            for x in 0..CHAR_RASTER_WIDTH {
-                self.write_pixel(self.x_pos + x, self.y_pos + y, color[0]);
-            }
-        }
-    }
-
-    fn erase_cursor(&mut self) {
-        for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
-            for x in 0..CHAR_RASTER_WIDTH {
-                self.write_pixel(self.x_pos + x, self.y_pos + y, 0);
-            }
-        }
     }
 }
 
@@ -154,6 +149,23 @@ impl fmt::Write for FrameBufferWriter {
     }
 }
 
+fn draw_cursor_at(writer: &mut FrameBufferWriter, x: usize, y: usize) {
+    let color = 0xFF;
+    for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
+        for dx in 0..CHAR_RASTER_WIDTH {
+            writer.write_pixel(x + dx, y + dy, color);
+        }
+    }
+}
+
+fn erase_cursor_at(writer: &mut FrameBufferWriter, x: usize, y: usize) {
+    for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
+        for dx in 0..CHAR_RASTER_WIDTH {
+            writer.write_pixel(x + dx, y + dy, 0);
+        }
+    }
+}
+
 pub fn init(framebuffer: &'static mut [u8], info: FrameBufferInfo) {
     *WRITER.lock() = Some(FrameBufferWriter::new(framebuffer, info));
 }
@@ -165,44 +177,61 @@ pub fn clear() {
 }
 
 pub fn hide_cursor() {
-    let mut visible = CURSOR_VISIBLE.lock();
+    let mut state = CURSOR_STATE.lock();
     if let Some(ref mut writer) = *WRITER.lock() {
-        if !*visible {
-            writer.erase_cursor();
+        if state.visible && !state.print_in_progress {
+            erase_cursor_at(writer, state.x_pos, state.y_pos);
         }
     }
-    *visible = false;
+    state.visible = false;
 }
 
 pub fn show_cursor() {
-    let mut visible = CURSOR_VISIBLE.lock();
+    let mut state = CURSOR_STATE.lock();
     if let Some(ref mut writer) = *WRITER.lock() {
-        if *visible {
-            writer.draw_cursor();
+        if !state.visible && !state.print_in_progress {
+            draw_cursor_at(writer, state.x_pos, state.y_pos);
         }
     }
-    *visible = true;
+    state.visible = true;
 }
 
 pub fn toggle_cursor() {
-    let mut visible = CURSOR_VISIBLE.lock();
+    let mut state = CURSOR_STATE.lock();
+    if state.print_in_progress {
+        return;
+    }
+
     if let Some(ref mut writer) = *WRITER.lock() {
-        if *visible {
-            writer.erase_cursor();
+        if state.visible {
+            erase_cursor_at(writer, state.x_pos, state.y_pos);
         } else {
-            writer.draw_cursor();
+            draw_cursor_at(writer, state.x_pos, state.y_pos);
         }
-        *visible = !*visible;
+        state.visible = !state.visible;
     }
 }
 
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
-    hide_cursor();
-    if let Some(ref mut writer) = *WRITER.lock() {
-        let _ = writer.write_fmt(args);
+
+    {
+        let mut state = CURSOR_STATE.lock();
+        state.print_in_progress = true;
+
+        if let Some(ref mut writer) = *WRITER.lock() {
+            if state.visible {
+                erase_cursor_at(writer, state.x_pos, state.y_pos);
+            }
+            let _ = writer.write_fmt(args);
+            state.x_pos = writer.x_pos;
+            state.y_pos = writer.y_pos;
+            if state.visible {
+                draw_cursor_at(writer, state.x_pos, state.y_pos);
+            }
+        }
+        state.print_in_progress = false;
     }
-    show_cursor();
 }
 
 #[macro_export]

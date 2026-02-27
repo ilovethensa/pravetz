@@ -56,11 +56,9 @@ mod shell_input {
 
 pub async fn run_shell() {
     crate::drivers::graphics::framebuffer::clear();
-    crate::println!("Welcome, user!");
-    crate::println!();
 
     loop {
-        crate::print!("> ");
+        crate::print!("C:\\> ");
         let input = shell_input::read_line().await;
         
         let input = input.trim();
