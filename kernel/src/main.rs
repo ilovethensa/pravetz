@@ -4,7 +4,6 @@
 use bootloader_api::{config::Mapping, entry_point, BootInfo, BootloaderConfig};
 extern crate alloc;
 use alloc::{boxed::Box, string::String, vec, vec::Vec};
-use kernel::devices::keyboard;
 use kernel::init;
 use kernel::log;
 use kernel::println;
@@ -88,8 +87,8 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
     log::info!("Final Box check: {}", *heap_value);
     log::info!("Launching executor...");
     let mut executor = executor::Executor::new();
-    log::info!("Launching keyboard task...");
-    executor.spawn(Task::new(keyboard::print_keypresses()));
+    log::info!("Launching shell task...");
+    executor.spawn(Task::new(kernel::task::shell::run_shell()));
     log::info!("System is online!");
 
     executor.run();

@@ -69,6 +69,7 @@ impl FrameBufferWriter {
         match c {
             '\n' => self.newline(),
             '\r' => self.carriage_return(),
+            '\x08' => self.backspace(),
             c => {
                 let new_xpos = self.x_pos + CHAR_RASTER_WIDTH;
                 if new_xpos >= self.width() {
@@ -79,6 +80,18 @@ impl FrameBufferWriter {
                     self.clear();
                 }
                 self.write_rendered_char(get_char_raster(c));
+            }
+        }
+    }
+
+    fn backspace(&mut self) {
+        if self.x_pos > BORDER_PADDING {
+            self.x_pos -= CHAR_RASTER_WIDTH + LETTER_SPACING;
+            // Clear the character position
+            for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
+                for x in 0..CHAR_RASTER_WIDTH {
+                    self.write_pixel(self.x_pos + x, self.y_pos + y, 0);
+                }
             }
         }
     }
@@ -125,6 +138,12 @@ impl fmt::Write for FrameBufferWriter {
 
 pub fn init(framebuffer: &'static mut [u8], info: FrameBufferInfo) {
     *WRITER.lock() = Some(FrameBufferWriter::new(framebuffer, info));
+}
+
+pub fn clear() {
+    if let Some(ref mut writer) = *WRITER.lock() {
+        writer.clear();
+    }
 }
 
 pub fn _print(args: fmt::Arguments) {
