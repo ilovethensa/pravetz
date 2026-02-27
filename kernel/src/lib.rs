@@ -10,14 +10,15 @@ use x86_64::{VirtAddr, instructions};
 
 #[macro_use]
 pub mod interrupts;
-pub mod devices;
+pub mod hardware;
 pub mod drivers;
-pub mod graphics;
 pub mod log;
 pub mod memory;
 pub mod serial;
-pub mod task;
+pub mod sched;
 pub mod shell;
+
+pub use drivers::graphics;
 
 #[alloc_error_handler]
 fn alloc_error(layout: core::alloc::Layout) -> ! {
@@ -37,7 +38,7 @@ pub fn init(boot_info: &'static mut BootInfo) {
     if let Some(framebuffer) = boot_info.framebuffer.take() {
         let info = framebuffer.info();
         let buffer = framebuffer.into_buffer();
-        graphics::init(buffer, info);
+        drivers::graphics::init(buffer, info);
         log::info!(
             "Graphics initialized with framebuffer: {}x{}",
             info.width,
@@ -62,7 +63,7 @@ pub fn init(boot_info: &'static mut BootInfo) {
 
     // 4. Initialize keyboard (needs heap initialized first)
     log::info!("Initializing keyboard...");
-    crate::devices::keyboard::init();
+    crate::hardware::keyboard::init();
     log::info!("Keyboard initialized.");
 
     // 5. Initialize Drivers (APIC, Timer)

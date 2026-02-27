@@ -95,7 +95,7 @@ impl Executor {
         if self.task_queue.is_empty() {
             enable_and_hlt();
             // Check if keyboard interrupt set the wake flag
-            let _ = crate::devices::keyboard::take_wake_flag();
+            let _ = crate::hardware::keyboard::take_wake_flag();
         }
     }
 }

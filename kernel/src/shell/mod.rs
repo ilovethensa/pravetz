@@ -6,7 +6,7 @@ pub use commands::run_command;
 
 mod shell_input {
     use alloc::string::String;
-    use crate::devices::keyboard::ScancodeStream;
+    use crate::hardware::keyboard::ScancodeStream;
     use futures_util::stream::StreamExt;
     use pc_keyboard::{HandleControl, Keyboard, layouts::Us104Key, ScancodeSet1, KeyCode};
 
@@ -55,7 +55,7 @@ mod shell_input {
 }
 
 pub async fn run_shell() {
-    crate::graphics::framebuffer::clear();
+    crate::drivers::graphics::framebuffer::clear();
     crate::println!("Welcome, user!");
     crate::println!();
 

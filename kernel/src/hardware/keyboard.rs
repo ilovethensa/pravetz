@@ -191,7 +191,7 @@ pub extern "x86-interrupt" fn keyboard_handler(_stack_frame: InterruptStackFrame
 
     let scancode: u8 = unsafe { port.read() };
 
-    crate::devices::keyboard::add_scancode(scancode);
+    crate::hardware::keyboard::add_scancode(scancode);
 
     apic::end_interrupt();
 }

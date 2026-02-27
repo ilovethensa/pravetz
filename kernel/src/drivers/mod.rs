@@ -7,6 +7,7 @@ use crate::log;
 
 pub mod acpi;
 pub mod apic;
+pub mod graphics;
 extern crate acpi as acpi_lib;
 
 /// Map the APIC to the virtual address space

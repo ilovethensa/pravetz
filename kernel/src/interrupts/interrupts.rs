@@ -3,7 +3,7 @@ use crate::println;
 use lazy_static::lazy_static;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
 pub const PIC_1_OFFSET: u8 = 0x20;
-use crate::devices::timer::timer_handler;
+use crate::hardware::timer::timer_handler;
 #[derive(Debug, Clone, Copy)]
 #[repr(u8)]
 pub enum InterruptIndex {
@@ -24,7 +24,7 @@ lazy_static! {
             .set_handler_fn(general_protection_fault_handler);
         idt[InterruptIndex::Timer as u8].set_handler_fn(timer_handler);
         idt[InterruptIndex::Keyboard as u8]
-            .set_handler_fn(crate::devices::keyboard::keyboard_handler);
+            .set_handler_fn(crate::hardware::keyboard::keyboard_handler);
 
         idt
     };

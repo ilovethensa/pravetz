@@ -7,9 +7,9 @@ use alloc::{boxed::Box, string::String, vec, vec::Vec};
 use kernel::init;
 use kernel::log;
 use kernel::println;
+use kernel::sched::executor;
+use kernel::sched::Task;
 use kernel::serial;
-use kernel::task::executor;
-use kernel::task::Task;
 pub static BOOTLOADER_CONFIG: BootloaderConfig = {
     let mut config = BootloaderConfig::new_default();
     // Ask the bootloader to map physical memory at a dynamically chosen virtual address
