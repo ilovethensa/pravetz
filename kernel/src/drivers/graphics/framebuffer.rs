@@ -1,24 +1,11 @@
 use bootloader_api::info::{FrameBufferInfo, PixelFormat};
-use core::{fmt, ptr};
+use core::fmt;
 use noto_sans_mono_bitmap::{
-    get_raster, get_raster_width, FontWeight, RasterHeight, RasterizedChar,
+    FontWeight, RasterHeight, RasterizedChar, get_raster, get_raster_width,
 };
 use spin::Mutex;
 
 static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
-static CURSOR_STATE: Mutex<CursorState> = Mutex::new(CursorState {
-    visible: true,
-    x_pos: 0,
-    y_pos: 0,
-    print_in_progress: false,
-});
-
-struct CursorState {
-    visible: bool,
-    x_pos: usize,
-    y_pos: usize,
-    print_in_progress: bool,
-}
 
 const LINE_SPACING: usize = 2;
 const LETTER_SPACING: usize = 0;
@@ -41,6 +28,7 @@ pub struct FrameBufferWriter {
     info: FrameBufferInfo,
     pub x_pos: usize,
     pub y_pos: usize,
+    cursor_visible: bool,
 }
 
 impl FrameBufferWriter {
@@ -48,8 +36,9 @@ impl FrameBufferWriter {
         let mut logger = Self {
             framebuffer,
             info,
-            x_pos: 0,
-            y_pos: 0,
+            x_pos: BORDER_PADDING,
+            y_pos: BORDER_PADDING,
+            cursor_visible: false,
         };
         logger.clear();
         logger
@@ -57,7 +46,7 @@ impl FrameBufferWriter {
 
     fn newline(&mut self) {
         self.y_pos += CHAR_RASTER_HEIGHT.val() + LINE_SPACING;
-        self.carriage_return()
+        self.carriage_return();
     }
 
     fn carriage_return(&mut self) {
@@ -119,21 +108,38 @@ impl FrameBufferWriter {
 
     fn write_pixel(&mut self, x: usize, y: usize, intensity: u8) {
         let pixel_offset = y * self.info.stride + x;
-        let amber = (255u16 * intensity as u16 / 255u16) as u8;
+        let amber = intensity;
+
         let color = match self.info.pixel_format {
             PixelFormat::Rgb => [amber, amber / 2, 0, 0],
             PixelFormat::Bgr => [0, amber / 2, amber, 0],
             PixelFormat::U8 => [if intensity > 200 { 0xf } else { 0 }, 0, 0, 0],
-            other => {
-                self.info.pixel_format = PixelFormat::Rgb;
-                panic!("pixel format {:?} not supported in logger", other)
-            }
+            other => panic!("pixel format {:?} not supported", other),
         };
+
         let bytes_per_pixel = self.info.bytes_per_pixel;
         let byte_offset = pixel_offset * bytes_per_pixel;
-        self.framebuffer[byte_offset..(byte_offset + bytes_per_pixel)]
-            .copy_from_slice(&color[..bytes_per_pixel]);
-        let _ = unsafe { ptr::read_volatile(&self.framebuffer[byte_offset]) };
+
+        if byte_offset + bytes_per_pixel <= self.framebuffer.len() {
+            self.framebuffer[byte_offset..(byte_offset + bytes_per_pixel)]
+                .copy_from_slice(&color[..bytes_per_pixel]);
+        }
+    }
+
+    fn draw_cursor(&mut self) {
+        for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
+            for dx in 0..CHAR_RASTER_WIDTH {
+                self.write_pixel(self.x_pos + dx, self.y_pos + dy, 0xFF);
+            }
+        }
+    }
+
+    fn erase_cursor(&mut self) {
+        for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
+            for dx in 0..CHAR_RASTER_WIDTH {
+                self.write_pixel(self.x_pos + dx, self.y_pos + dy, 0);
+            }
+        }
     }
 }
 
@@ -149,22 +155,7 @@ impl fmt::Write for FrameBufferWriter {
     }
 }
 
-fn draw_cursor_at(writer: &mut FrameBufferWriter, x: usize, y: usize) {
-    let color = 0xFF;
-    for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
-        for dx in 0..CHAR_RASTER_WIDTH {
-            writer.write_pixel(x + dx, y + dy, color);
-        }
-    }
-}
-
-fn erase_cursor_at(writer: &mut FrameBufferWriter, x: usize, y: usize) {
-    for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
-        for dx in 0..CHAR_RASTER_WIDTH {
-            writer.write_pixel(x + dx, y + dy, 0);
-        }
-    }
-}
+// --- Public API ---
 
 pub fn init(framebuffer: &'static mut [u8], info: FrameBufferInfo) {
     *WRITER.lock() = Some(FrameBufferWriter::new(framebuffer, info));
@@ -176,61 +167,35 @@ pub fn clear() {
     }
 }
 
-pub fn hide_cursor() {
-    let mut state = CURSOR_STATE.lock();
-    if let Some(ref mut writer) = *WRITER.lock() {
-        if state.visible && !state.print_in_progress {
-            erase_cursor_at(writer, state.x_pos, state.y_pos);
-        }
-    }
-    state.visible = false;
-}
-
-pub fn show_cursor() {
-    let mut state = CURSOR_STATE.lock();
-    if let Some(ref mut writer) = *WRITER.lock() {
-        if !state.visible && !state.print_in_progress {
-            draw_cursor_at(writer, state.x_pos, state.y_pos);
-        }
-    }
-    state.visible = true;
-}
-
+// This is called by the Timer Interrupt.
+// We use try_lock to prevent deadlock. If the main thread is printing,
+// we simply skip the cursor toggle this tick.
 pub fn toggle_cursor() {
-    let mut state = CURSOR_STATE.lock();
-    if state.print_in_progress {
-        return;
-    }
-
-    if let Some(ref mut writer) = *WRITER.lock() {
-        if state.visible {
-            erase_cursor_at(writer, state.x_pos, state.y_pos);
-        } else {
-            draw_cursor_at(writer, state.x_pos, state.y_pos);
+    if let Some(mut guard) = WRITER.try_lock() {
+        if let Some(ref mut writer) = *guard {
+            if writer.cursor_visible {
+                writer.erase_cursor();
+            } else {
+                writer.draw_cursor();
+            }
+            writer.cursor_visible = !writer.cursor_visible;
         }
-        state.visible = !state.visible;
     }
 }
 
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
 
-    {
-        let mut state = CURSOR_STATE.lock();
-        state.print_in_progress = true;
-
-        if let Some(ref mut writer) = *WRITER.lock() {
-            if state.visible {
-                erase_cursor_at(writer, state.x_pos, state.y_pos);
-            }
-            let _ = writer.write_fmt(args);
-            state.x_pos = writer.x_pos;
-            state.y_pos = writer.y_pos;
-            if state.visible {
-                draw_cursor_at(writer, state.x_pos, state.y_pos);
-            }
+    if let Some(ref mut writer) = *WRITER.lock() {
+        if writer.cursor_visible {
+            writer.erase_cursor();
         }
-        state.print_in_progress = false;
+
+        let _ = writer.write_fmt(args);
+
+        if writer.cursor_visible {
+            writer.draw_cursor();
+        }
     }
 }
 

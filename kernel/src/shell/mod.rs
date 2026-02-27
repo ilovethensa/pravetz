@@ -1,51 +1,50 @@
 extern crate alloc;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 pub mod commands;
 pub use commands::run_command;
 
 mod shell_input {
+    use crate::hardware::keyboard::{ScancodeStream, decode_scancode};
     use alloc::string::String;
-    use crate::hardware::keyboard::ScancodeStream;
     use futures_util::stream::StreamExt;
-    use pc_keyboard::{HandleControl, Keyboard, layouts::Us104Key, ScancodeSet1, KeyCode};
+    use pc_keyboard::DecodedKey;
 
     pub async fn read_line() -> String {
         let mut scancodes = ScancodeStream::new();
-        let mut keyboard = Keyboard::new(ScancodeSet1::new(), Us104Key, HandleControl::Ignore);
         let mut line = String::new();
 
         loop {
-            let scancode = scancodes.next().await;
-            if let Some(scancode) = scancode {
-                if let Ok(Some(key_event)) = keyboard.add_byte(scancode) {
-                    if let Some(key) = keyboard.process_keyevent(key_event) {
-                        use pc_keyboard::DecodedKey;
-                        match key {
-                            DecodedKey::Unicode(c) => {
-                                if c == '\n' {
+            // Wait for scancode
+            if let Some(scancode) = scancodes.next().await {
+                // Decode using global state
+                if let Some(key) = decode_scancode(scancode) {
+                    match key {
+                        DecodedKey::Unicode(c) => {
+                            match c {
+                                '\n' => {
                                     crate::println!();
                                     return line;
-                                } else if c == '\r' {
-                                    // Ignore carriage return
-                                } else if c == '\x08' || c == '\x7f' {
+                                }
+                                '\x08' | '\x7f' => {
+                                    // Backspace
                                     if !line.is_empty() {
                                         line.pop();
-                                        crate::print!("{}", c);
+                                        // Visual backspace (move back, print space, move back)
+                                        crate::print!("\x08 \x08");
                                     }
-                                } else if c.is_ascii() {
+                                }
+                                c if c.is_ascii() => {
                                     line.push(c);
                                     crate::print!("{}", c);
                                 }
+                                _ => {} // Ignore other unicode
                             }
-                            DecodedKey::RawKey(key) => {
-                                if key == KeyCode::Backspace {
-                                    if !line.is_empty() {
-                                        line.pop();
-                                        crate::print!("\x08");
-                                    }
-                                }
-                            }
+                        }
+                        DecodedKey::RawKey(key) => {
+                            // Handle raw keys if needed, e.g., Arrow keys
+                            let _ = key;
                         }
                     }
                 }
@@ -59,20 +58,27 @@ pub async fn run_shell() {
 
     loop {
         crate::print!("C:\\> ");
+
+        // Save the position where input starts (to prevent backspacing over prompt)
+        // This is a bit tricky with the current Writer structure, but for now
+        // read_line handles empty string check.
+
         let input = shell_input::read_line().await;
-        
         let input = input.trim();
+
         if input.is_empty() {
             continue;
         }
-        
-        let parts: alloc::vec::Vec<&str> = input.split(' ').collect();
+
+        // Simple parsing
+        let parts: Vec<&str> = input.split(' ').collect();
+        if parts.is_empty() {
+            continue;
+        }
+
         let command = parts[0];
-        let args: alloc::vec::Vec<alloc::string::String> = parts[1..]
-            .iter()
-            .map(|s| alloc::string::String::from(*s))
-            .collect();
-        
+        let args: Vec<String> = parts[1..].iter().map(|s| String::from(*s)).collect();
+
         crate::shell::run_command(command, &args);
     }
 }

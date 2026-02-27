@@ -1,27 +1,17 @@
 //! Timer Utilities
-use core::sync::atomic::{AtomicU64, Ordering};
-
-use x86_64::structures::idt::InterruptStackFrame;
-
 use crate::drivers::apic::{self, registers::APICRegisters};
+use core::sync::atomic::{AtomicU64, Ordering};
+use x86_64::structures::idt::InterruptStackFrame;
 
 pub static TICKS: AtomicU64 = AtomicU64::new(0);
 
 /// Initialize the timer
-///
-/// # Safety
-/// This function directly writes to memory-mapped Local APIC registers.
-///
-/// # Arguments
-/// * `local_apic_ptr` - A pointer to the Local APIC registers
 pub unsafe fn init(local_apic_ptr: *mut u32) {
     // 1. Enable the APIC and set Spurious Interrupt Vector to 0xFF
-    // Bit 8 = Enable, Vector = 0xFF
     let svr = local_apic_ptr.offset(APICRegisters::Svr as isize / 4);
     svr.write_volatile(0x1FF);
 
-    // 2. Configure the Timer LVT entry
-    // Vector 0x20, Periodic Mode (Bit 17)
+    // 2. Configure the Timer LVT entry (Vector 0x20, Periodic Mode)
     let lvt_timer = local_apic_ptr.offset(APICRegisters::LvtT as isize / 4);
     let periodic_bit: u32 = 1 << 17;
     lvt_timer.write_volatile(0x20 | periodic_bit);
@@ -36,20 +26,16 @@ pub unsafe fn init(local_apic_ptr: *mut u32) {
 }
 
 /// Timer interrupt handler
-///
-/// Increments the tick count
 pub extern "x86-interrupt" fn timer_handler(_stack_frame: InterruptStackFrame) {
     TICKS.fetch_add(1, Ordering::Relaxed);
-    // Toggle cursor every 30 ticks (~0.5 second at 60Hz)
-    if TICKS.load(Ordering::Relaxed) % 30 == 0 {
+
+    if TICKS.load(Ordering::Relaxed) % 20 == 0 {
         crate::drivers::graphics::framebuffer::toggle_cursor();
     }
+
     apic::end_interrupt();
 }
 
-/// Get the current tick count
-///
-/// returns the value of the tick count since boot
 #[inline]
 pub fn get_ticks() -> u64 {
     TICKS.load(Ordering::Relaxed)
