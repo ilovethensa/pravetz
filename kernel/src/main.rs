@@ -4,9 +4,10 @@
 use bootloader_api::{BootInfo, BootloaderConfig, config::Mapping, entry_point};
 extern crate alloc;
 use alloc::{boxed::Box, string::String, vec, vec::Vec};
-use core::fmt::Write;
-use kernel::{init, println};
-
+use kernel::init;
+use kernel::log;
+use kernel::println;
+use kernel::serial;
 pub static BOOTLOADER_CONFIG: BootloaderConfig = {
     let mut config = BootloaderConfig::new_default();
     // Ask the bootloader to map physical memory at a dynamically chosen virtual address
@@ -24,45 +25,32 @@ pub enum QemuExitCode {
 pub fn exit_qemu(exit_code: QemuExitCode) -> ! {
     use x86_64::instructions::{nop, port::Port};
 
-    unsafe {
-        let mut port = Port::new(0xf4);
-        port.write(exit_code as u32);
-    }
-
     loop {
         nop();
     }
 }
-
-pub fn serial() -> uart_16550::SerialPort {
-    let mut port = unsafe { uart_16550::SerialPort::new(0x3F8) };
-    port.init();
-    port
-}
-
 entry_point!(kernel_main, config = &BOOTLOADER_CONFIG);
 
 fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
-    let mut port = serial();
-
+    serial::init_serial();
     // Initialize the kernel (GDT, IDT, Heap, etc.)
     init(boot_info);
 
-    println!("Kernel initialized successfully!");
+    log::info!("Kernel initialized successfully!");
 
     // --- BEGIN ALLOCATION TESTS ---
-    println!("\n--- Testing Heap Allocations ---");
+    log::info!("\n--- Testing Heap Allocations ---");
 
     // Test 1: Box
     let heap_value = Box::new(42);
-    println!("Box created at {:p} with value {}", heap_value, *heap_value);
+    log::info!("Box created at {:p} with value {}", heap_value, *heap_value);
 
     // Test 2: Vector
     let mut vec = Vec::new();
     for i in 0..500 {
         vec.push(i);
     }
-    println!(
+    log::info!(
         "Vec created with {} elements (first: {}, last: {})",
         vec.len(),
         vec[0],
@@ -71,13 +59,13 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
 
     // Test 3: String
     let string = String::from("Hello from the Heap!");
-    println!("String: '{}'", string);
+    log::info!("String: '{}'", string);
 
     // Test 4: Large allocation
     let large_vec = vec![0u8; 100_000];
-    println!("Large vec created with length: {}", large_vec.len());
+    log::info!("Large vec created with length: {}", large_vec.len());
 
-    println!("--- Heap Tests Passed! ---\n");
+    log::info!("--- Heap Tests Passed! ---\n");
     // --- END ALLOCATION TESTS ---
 
     println!(
@@ -94,7 +82,7 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
     );
 
     // Verify the box value is still valid (ensures heap wasn't corrupted)
-    println!("Final Box check: {}", *heap_value);
+    log::info!("Final Box check: {}", *heap_value);
 
     loop {}
 }
@@ -103,6 +91,6 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
 #[panic_handler]
 #[cfg(not(test))]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    let _ = writeln!(serial(), "PANIC: {info}");
+    let _ = log::warn!("PANIC: {info}");
     exit_qemu(QemuExitCode::Failed);
 }
