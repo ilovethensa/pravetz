@@ -80,6 +80,7 @@ pub fn parse_command(input: &str) {
         "echo" => echo(args),
         "clear" => clear(),
         "shutdown" => shutdown(),
+        "fetch" => fetch(),
         _ => crate::println!("Unknown command: {}. Type 'help' for available commands.", command),
     }
 }
@@ -91,6 +92,7 @@ fn help() {
     crate::println!("            Usage: echo <text>");
     crate::println!("  clear    - Clear the screen");
     crate::println!("  shutdown - Shutdown the system");
+    crate::println!("  fetch    - Display system information");
 }
 
 fn echo(args: &str) {
@@ -104,4 +106,23 @@ fn clear() {
 fn shutdown() {
     crate::println!("Shutting down...");
     crate::devices::shutdown::shutdown();
+}
+
+fn fetch() {
+    crate::println!("");
+    crate::println!("      __          ");
+    crate::println!("     /  \\         ");
+    crate::println!("    /    \\   __   ");
+    crate::println!("   /  __  \\ /  \\  ");
+    crate::println!("  /  /  \\  \\\\  /  ");
+    crate::println!(" /  /    \\  \\\\/   ");
+    crate::println!("/__/      \\_____\\  ");
+    crate::println!("");
+    crate::println!("  basic-os @ localhost");
+    crate::println!("  -------------------");
+    crate::println!("  OS:       basic-os (UEFI)");
+    crate::println!("  Kernel:   Rust/x86_64");
+    crate::println!("  Shell:    basic-shell 0.1.0");
+    crate::println!("  Terminal: Framebuffer");
+    crate::println!("");
 }
