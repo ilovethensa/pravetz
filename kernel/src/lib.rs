@@ -10,6 +10,7 @@ use x86_64::VirtAddr;
 
 #[macro_use]
 pub mod interrupts;
+pub mod devices;
 pub mod drivers;
 pub mod graphics;
 pub mod memory;
@@ -21,26 +22,27 @@ fn alloc_error(layout: core::alloc::Layout) -> ! {
 }
 
 pub fn init(boot_info: &'static mut BootInfo) {
+    // 1. Initialize GDT and IDT
     interrupts::init();
 
-    // Graphics Init
+    // 2. Initialize Graphics
     if let Some(framebuffer) = boot_info.framebuffer.take() {
         let info = framebuffer.info();
         let buffer = framebuffer.into_buffer();
         graphics::init(buffer, info);
     }
 
-    // Memory Init
+    // 3. Initialize Memory Management
     let physical_memory_offset = boot_info.physical_memory_offset.take().unwrap();
-
-    // This call initializes the HEAP used by the global allocator above
     let (mut mapper, mut allocator) =
         memory::init(&boot_info.memory_regions, physical_memory_offset);
 
+    // 4. Initialize Drivers (APIC, Timer)
     let rsdp_addr = boot_info
         .rsdp_addr
         .take()
         .expect("Failed to find RSDP address");
+
     unsafe {
         drivers::init(
             rsdp_addr as usize,
@@ -49,4 +51,10 @@ pub fn init(boot_info: &'static mut BootInfo) {
             &mut allocator,
         );
     }
+
+    // 5. ACTIVATION: Enable interrupts (Start the timer!)
+    x86_64::instructions::interrupts::enable();
+
+    println!("Timer activated. Interrupts enabled.");
 }
+
