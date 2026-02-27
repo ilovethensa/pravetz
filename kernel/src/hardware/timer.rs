@@ -27,10 +27,17 @@ pub unsafe fn init(local_apic_ptr: *mut u32) {
 
 /// Timer interrupt handler
 pub extern "x86-interrupt" fn timer_handler(_stack_frame: InterruptStackFrame) {
-    TICKS.fetch_add(1, Ordering::Relaxed);
+    let current_tick = TICKS.fetch_add(1, Ordering::Relaxed);
 
-    if TICKS.load(Ordering::Relaxed) % 20 == 0 {
+    // Toggle cursor every ~0.5 sec (adjust divisor based on your timer frequency)
+    if current_tick % 20 == 0 {
         crate::drivers::graphics::framebuffer::toggle_cursor();
+    }
+
+    // Update Header Stats every 1 second (assuming ~100Hz timer, use 100. If 1000Hz, use 1000)
+    // Let's assume 100 ticks per second for this example.
+    if current_tick % 100 == 0 {
+        crate::drivers::graphics::framebuffer::update_header_uptime(current_tick);
     }
 
     apic::end_interrupt();

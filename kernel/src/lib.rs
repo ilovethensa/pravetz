@@ -10,12 +10,12 @@ use x86_64::{VirtAddr, instructions};
 
 #[macro_use]
 pub mod interrupts;
-pub mod hardware;
 pub mod drivers;
+pub mod hardware;
 pub mod log;
 pub mod memory;
-pub mod serial;
 pub mod sched;
+pub mod serial;
 pub mod shell;
 
 pub use drivers::graphics;
@@ -39,28 +39,17 @@ pub fn init(boot_info: &'static mut BootInfo) {
         drivers::graphics::init(buffer, info);
     }
 
-    // Retro boot sequence with ASCII art
-    crate::println!("");
-    crate::println!("  =======================================");
-    crate::println!("  |                                     |");
-    crate::println!("  |    BASIC OS v0.1.0                  |");
-    crate::println!("  |    (c) 2024 - Retro Edition         |");
-    crate::println!("  |                                     |");
-    crate::println!("  =======================================");
-    crate::println!("");
-    crate::println!("  [== BIOS POST ==]");
-    crate::println!("");
-    
-    // Memory test with loading bar
-    crate::print!("  Memory Test[");
-    for _ in 0..20 { crate::print!("#"); }
-    crate::println!("] OK (4096 MB)");
-    
+    let total_steps = 5;
+
+    // Draw initial empty progress bar
+    crate::drivers::graphics::framebuffer::draw_boot_progress(0, total_steps);
+
     // 1. Initialize GDT and IDT
     boot_loader("Loading GDT & IDT", || {
         interrupts::init();
     });
-    
+    crate::drivers::graphics::framebuffer::draw_boot_progress(1, total_steps);
+
     // 2. Initialize Memory Management
     let physical_memory_offset = boot_info
         .physical_memory_offset
@@ -68,14 +57,16 @@ pub fn init(boot_info: &'static mut BootInfo) {
         .expect("Physical memory offset not provided by bootloader");
     let (mut mapper, mut allocator) =
         memory::init(&boot_info.memory_regions, physical_memory_offset);
-    
+
     boot_loader("Initializing Memory Manager", || {});
-    
+    crate::drivers::graphics::framebuffer::draw_boot_progress(2, total_steps);
+
     // 3. Initialize keyboard
     boot_loader("Loading Keyboard Driver", || {
         crate::hardware::keyboard::init();
     });
-    
+    crate::drivers::graphics::framebuffer::draw_boot_progress(3, total_steps);
+
     // 4. Initialize Drivers (APIC, Timer)
     let rsdp_addr = boot_info
         .rsdp_addr
@@ -91,12 +82,14 @@ pub fn init(boot_info: &'static mut BootInfo) {
         );
     }
     boot_loader("Loading ACPI & APIC", || {});
-    
+    crate::drivers::graphics::framebuffer::draw_boot_progress(4, total_steps);
+
     // 5. ACTIVATION: Enable interrupts
     boot_loader("Enabling Interrupts", || {
         x86_64::instructions::interrupts::enable();
     });
-    
+    crate::drivers::graphics::framebuffer::draw_boot_progress(5, total_steps);
+
     crate::println!("");
     crate::println!("  +----------------------------------+");
     crate::println!("  |         SYSTEM READY             |");
