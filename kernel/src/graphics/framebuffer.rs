@@ -6,6 +6,7 @@ use noto_sans_mono_bitmap::{
 use spin::Mutex;
 
 static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
+static CURSOR_VISIBLE: Mutex<bool> = Mutex::new(true);
 
 const LINE_SPACING: usize = 2;
 const LETTER_SPACING: usize = 0;
@@ -122,6 +123,23 @@ impl FrameBufferWriter {
             .copy_from_slice(&color[..bytes_per_pixel]);
         let _ = unsafe { ptr::read_volatile(&self.framebuffer[byte_offset]) };
     }
+
+    fn draw_cursor(&mut self) {
+        let color = [0xFF, 0xFF, 0xFF, 0]; // White
+        for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
+            for x in 0..CHAR_RASTER_WIDTH {
+                self.write_pixel(self.x_pos + x, self.y_pos + y, color[0]);
+            }
+        }
+    }
+
+    fn erase_cursor(&mut self) {
+        for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
+            for x in 0..CHAR_RASTER_WIDTH {
+                self.write_pixel(self.x_pos + x, self.y_pos + y, 0);
+            }
+        }
+    }
 }
 
 unsafe impl Send for FrameBufferWriter {}
@@ -143,6 +161,18 @@ pub fn init(framebuffer: &'static mut [u8], info: FrameBufferInfo) {
 pub fn clear() {
     if let Some(ref mut writer) = *WRITER.lock() {
         writer.clear();
+    }
+}
+
+pub fn toggle_cursor() {
+    let mut visible = CURSOR_VISIBLE.lock();
+    if let Some(ref mut writer) = *WRITER.lock() {
+        if *visible {
+            writer.erase_cursor();
+        } else {
+            writer.draw_cursor();
+        }
+        *visible = !*visible;
     }
 }
 

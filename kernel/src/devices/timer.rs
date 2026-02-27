@@ -40,6 +40,10 @@ pub unsafe fn init(local_apic_ptr: *mut u32) {
 /// Increments the tick count
 pub extern "x86-interrupt" fn timer_handler(_stack_frame: InterruptStackFrame) {
     TICKS.fetch_add(1, Ordering::Relaxed);
+    // Toggle cursor every 30 ticks (~0.5 second at 60Hz)
+    if TICKS.load(Ordering::Relaxed) % 30 == 0 {
+        crate::graphics::framebuffer::toggle_cursor();
+    }
     apic::end_interrupt();
 }
 
