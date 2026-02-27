@@ -79,16 +79,18 @@ pub fn parse_command(input: &str) {
         "help" => help(),
         "echo" => echo(args),
         "clear" => clear(),
+        "shutdown" => shutdown(),
         _ => crate::println!("Unknown command: {}. Type 'help' for available commands.", command),
     }
 }
 
 fn help() {
     crate::println!("Available commands:");
-    crate::println!("  help   - Show this help message");
-    crate::println!("  echo   - Print text to the screen");
-    crate::println!("          Usage: echo <text>");
-    crate::println!("  clear  - Clear the screen");
+    crate::println!("  help     - Show this help message");
+    crate::println!("  echo     - Print text to the screen");
+    crate::println!("            Usage: echo <text>");
+    crate::println!("  clear    - Clear the screen");
+    crate::println!("  shutdown - Shutdown the system");
 }
 
 fn echo(args: &str) {
@@ -97,4 +99,9 @@ fn echo(args: &str) {
 
 fn clear() {
     crate::graphics::framebuffer::clear();
+}
+
+fn shutdown() {
+    crate::println!("Shutting down...");
+    crate::devices::shutdown::shutdown();
 }
