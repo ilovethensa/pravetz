@@ -46,7 +46,7 @@ pub fn init(boot_info: &'static mut BootInfo) {
         log::warn!("No framebuffer provided by bootloader; graphics initialization skipped.");
     }
 
-    // 3. Initialize Memory Management
+    // 3. Initialize Memory Management (includes heap)
     log::info!("Initializing memory management...");
     let physical_memory_offset = boot_info
         .physical_memory_offset
@@ -59,7 +59,12 @@ pub fn init(boot_info: &'static mut BootInfo) {
         physical_memory_offset
     );
 
-    // 4. Initialize Drivers (APIC, Timer)
+    // 4. Initialize keyboard (needs heap initialized first)
+    log::info!("Initializing keyboard...");
+    crate::devices::keyboard::init();
+    log::info!("Keyboard initialized.");
+
+    // 5. Initialize Drivers (APIC, Timer)
     log::info!("Initializing drivers (ACPI, APIC, Timer)...");
     let rsdp_addr = boot_info
         .rsdp_addr

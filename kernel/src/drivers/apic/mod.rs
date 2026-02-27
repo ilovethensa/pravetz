@@ -1,7 +1,7 @@
 use crate::println;
 use x86_64::{
-    PhysAddr, VirtAddr,
     structures::paging::{FrameAllocator, Mapper, PhysFrame, Size4KiB},
+    PhysAddr, VirtAddr,
 };
 
 pub mod io_apic;

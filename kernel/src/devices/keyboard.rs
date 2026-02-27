@@ -3,8 +3,10 @@
 use core::{
     pin::Pin,
     task::{Context, Poll},
+    sync::atomic::AtomicBool,
 };
 
+use crate::drivers::apic;
 use crate::log;
 use conquer_once::spin::OnceCell;
 use crossbeam_queue::ArrayQueue;
@@ -15,22 +17,58 @@ use futures_util::{
 use pc_keyboard::{DecodedKey, HandleControl, Keyboard, ScancodeSet1, layouts};
 use x86_64::structures::idt::InterruptStackFrame;
 
-use crate::drivers::apic::{self, registers::APICRegisters};
-
 static SCANCODE_QUEUE: OnceCell<ArrayQueue<u8>> = OnceCell::uninit();
 static WAKER: AtomicWaker = AtomicWaker::new();
+static KEYBOARD_WAKE_FLAG: AtomicBool = AtomicBool::new(false);
 
-/// Initialize the keyboard
-///
-/// # Safety
-/// This function directly writes to memory-mapped Local APIC registers.
-///
-/// # Arguments
-/// * `local_apic_ptr` - A pointer to the Local APIC registers
-pub unsafe fn init(local_apic_ptr: *mut u32) {
-    let keyboard_register = local_apic_ptr.offset(APICRegisters::LvtLint1 as isize / 4);
-    keyboard_register
-        .write_volatile(crate::interrupts::interrupts::InterruptIndex::Keyboard as u8 as u32);
+pub fn init() {
+    SCANCODE_QUEUE
+        .try_init_once(|| ArrayQueue::new(100))
+        .expect("keyboard::init should only be called once");
+
+    enable_keyboard();
+}
+
+fn enable_keyboard() {
+    use x86_64::instructions::port::Port;
+
+    unsafe {
+        let mut command_port = Port::new(0x64);
+        let mut data_port = Port::new(0x60);
+
+        // Wait for input buffer to be empty
+        while read_status() & 0x02 != 0 {}
+
+        // Read current controller configuration
+        command_port.write(0x20u8);
+        let config: u8 = data_port.read();
+
+        // Enable keyboard interrupt (bit 0) and keyboard (bit 4)
+        let new_config = config | 0x01 | 0x10;
+
+        // Wait for input buffer to be empty
+        while read_status() & 0x02 != 0 {}
+
+        // Write new configuration
+        command_port.write(0x60u8);
+        data_port.write(new_config);
+
+        // Wait for input buffer to be empty
+        while read_status() & 0x02 != 0 {}
+
+        // Enable keyboard
+        command_port.write(0xAEu8);
+
+        // Drain any pending keyboard data
+        while read_status() & 0x01 != 0 {
+            let _ = data_port.read();
+        }
+    }
+}
+
+fn read_status() -> u8 {
+    use x86_64::instructions::port::Port;
+    unsafe { Port::new(0x64).read() }
 }
 
 /// Called by the keyboard interrupt handler (must not block or allocate)
@@ -45,10 +83,15 @@ pub(crate) fn add_scancode(scancode: u8) {
             log::warn!("scancode queue full; dropping keyboard input");
         } else {
             WAKER.wake();
+            KEYBOARD_WAKE_FLAG.store(true, core::sync::atomic::Ordering::SeqCst);
         }
     } else {
         log::warn!("WARNING: scancode queue uninitialized");
     }
+}
+
+pub fn take_wake_flag() -> bool {
+    KEYBOARD_WAKE_FLAG.swap(false, core::sync::atomic::Ordering::SeqCst)
 }
 
 /// A stream of scancodes
@@ -59,11 +102,12 @@ pub struct ScancodeStream {
 impl ScancodeStream {
     /// Create a new ScancodeStream (should only be called once)
     ///
-    /// initializes the scancode queue with [`ArrayQueue`](https://docs.rs/crossbeam/latest/crossbeam/queue/struct.ArrayQueue.html)
+    /// uses the existing scancode queue initialized by [`keyboard::init()`]
     pub fn new() -> Self {
-        SCANCODE_QUEUE
-            .try_init_once(|| ArrayQueue::new(100))
-            .expect("ScancodeStream::new should only be called once");
+        assert!(
+            SCANCODE_QUEUE.try_get().is_ok(),
+            "keyboard::init() must be called first"
+        );
         ScancodeStream { _private: () }
     }
 }
@@ -125,9 +169,9 @@ pub async fn print_keypresses() {
             if let Some(key) = keyboard.process_keyevent(key_event) {
                 match key {
                     DecodedKey::Unicode(character) => {
-                        log::info!("{}", character)
+                        crate::print!("{}", character);
                     }
-                    DecodedKey::RawKey(key) => log::info!("{:?}", key),
+                    DecodedKey::RawKey(_) => {}
                 }
             }
         }
@@ -146,6 +190,7 @@ pub extern "x86-interrupt" fn keyboard_handler(_stack_frame: InterruptStackFrame
     let mut port = Port::new(0x60);
 
     let scancode: u8 = unsafe { port.read() };
+
     crate::devices::keyboard::add_scancode(scancode);
 
     apic::end_interrupt();

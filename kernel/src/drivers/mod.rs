@@ -1,7 +1,9 @@
 use x86_64::{
-    VirtAddr,
     structures::paging::{FrameAllocator, Mapper, Size4KiB},
+    VirtAddr,
 };
+
+use crate::log;
 
 pub mod acpi;
 pub mod apic;
@@ -36,11 +38,18 @@ pub unsafe fn init(
 
     match platform_info.interrupt_model {
         acpi_lib::InterruptModel::Apic(apic) => {
+            apic::init();
+            log::info!("APIC init complete");
+
             let io_apic_addr = apic.io_apics[0].address;
+            log::info!("IO APIC address: {:#x}", io_apic_addr);
             apic::io_apic::init(io_apic_addr as usize, mapper, frame_allocator);
+            log::info!("IO APIC init complete");
 
             let local_apic_addr = apic.local_apic_address;
+            log::info!("Local APIC address: {:#x}", local_apic_addr);
             apic::local_apic::init_local_apic(local_apic_addr as usize, mapper, frame_allocator);
+            log::info!("Local APIC init complete");
         }
         _ => {
             panic!("Unsupported interrupt model");

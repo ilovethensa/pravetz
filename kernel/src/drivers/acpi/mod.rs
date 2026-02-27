@@ -42,8 +42,7 @@ impl AcpiHandler for ACPI {
 
         PhysicalMapping::new(
             physical_address,
-            NonNull::new(virt_addr.as_mut_ptr())
-                .expect("Failed to get virtual address"),
+            NonNull::new(virt_addr.as_mut_ptr()).expect("Failed to get virtual address"),
             size,
             size,
             self.clone(),

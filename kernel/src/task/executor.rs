@@ -88,16 +88,14 @@ impl Executor {
 
     /// Sleep if there are no tasks to run
     ///
-    /// If there are no tasks to run, disable interrupts and halt the CPU until
-    /// an interrupt is received.
-    fn sleep_if_idle(&self) {
-        use x86_64::instructions::interrupts::{self, enable_and_hlt};
+    /// If there are no tasks to run, halt the CPU until an interrupt is received.
+    fn sleep_if_idle(&mut self) {
+        use x86_64::instructions::interrupts::enable_and_hlt;
 
-        interrupts::disable();
         if self.task_queue.is_empty() {
             enable_and_hlt();
-        } else {
-            interrupts::enable();
+            // Check if keyboard interrupt set the wake flag
+            let _ = crate::devices::keyboard::take_wake_flag();
         }
     }
 }
