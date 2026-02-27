@@ -4,10 +4,13 @@
 use bootloader_api::{BootInfo, BootloaderConfig, config::Mapping, entry_point};
 extern crate alloc;
 use alloc::{boxed::Box, string::String, vec, vec::Vec};
+use kernel::devices::keyboard;
 use kernel::init;
 use kernel::log;
 use kernel::println;
 use kernel::serial;
+use kernel::task::Task;
+use kernel::task::executor;
 pub static BOOTLOADER_CONFIG: BootloaderConfig = {
     let mut config = BootloaderConfig::new_default();
     // Ask the bootloader to map physical memory at a dynamically chosen virtual address
@@ -83,6 +86,11 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
 
     // Verify the box value is still valid (ensures heap wasn't corrupted)
     log::info!("Final Box check: {}", *heap_value);
+    log::info!("Launching executor...");
+    let mut executor = executor::Executor::new();
+    log::info!("Launching keyboard task...");
+    executor.spawn(Task::new(keyboard::print_keypresses()));
+    log::info!("System is online!");
 
     loop {}
 }
@@ -92,5 +100,5 @@ $$ |      $$ |  $$ |$$ |  $$ |   \$  /   $$$$$$$$\    $$ |   $$$$$$$$\
 #[cfg(not(test))]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     let _ = log::warn!("PANIC: {info}");
-    exit_qemu(QemuExitCode::Failed);
+    kernel::hlt_loop();
 }

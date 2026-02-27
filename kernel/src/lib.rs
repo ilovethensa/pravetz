@@ -6,7 +6,7 @@
 extern crate alloc;
 
 use bootloader_api::BootInfo;
-use x86_64::VirtAddr;
+use x86_64::{VirtAddr, instructions};
 
 #[macro_use]
 pub mod interrupts;
@@ -16,6 +16,7 @@ pub mod graphics;
 pub mod log;
 pub mod memory;
 pub mod serial;
+pub mod task;
 
 #[alloc_error_handler]
 fn alloc_error(layout: core::alloc::Layout) -> ! {
@@ -86,4 +87,10 @@ pub fn serial() -> uart_16550::SerialPort {
     let mut port = unsafe { uart_16550::SerialPort::new(0x3F8) };
     port.init();
     port
+}
+
+pub fn hlt_loop() -> ! {
+    loop {
+        instructions::hlt();
+    }
 }

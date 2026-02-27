@@ -1,8 +1,5 @@
-use crate::devices::timer::TICKS;
-use crate::drivers::apic;
 use crate::interrupts::gdt;
 use crate::println;
-use core::sync::atomic::Ordering;
 use lazy_static::lazy_static;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
 pub const PIC_1_OFFSET: u8 = 0x20;
@@ -26,6 +23,8 @@ lazy_static! {
         idt.general_protection_fault
             .set_handler_fn(general_protection_fault_handler);
         idt[InterruptIndex::Timer as u8].set_handler_fn(timer_handler);
+        idt[InterruptIndex::Keyboard as u8]
+            .set_handler_fn(crate::devices::keyboard::keyboard_handler);
 
         idt
     };

@@ -34,4 +34,5 @@ pub unsafe fn init_local_apic(
 
     // ACTIVATION: Initialize the timer
     crate::devices::timer::init(local_apic_ptr);
+    crate::devices::keyboard::init(local_apic_ptr);
 }
