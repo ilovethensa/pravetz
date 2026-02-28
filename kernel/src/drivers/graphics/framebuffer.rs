@@ -5,7 +5,10 @@ use noto_sans_mono_bitmap::{
 };
 use spin::Mutex;
 
-use super::colors::Color;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use super::colors::{AnsiParser, Color, TerminalColor};
 
 static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
 
@@ -41,6 +44,8 @@ pub struct FrameBufferWriter {
     pub x_pos: usize,
     pub y_pos: usize,
     cursor_visible: bool,
+    fg_color: TerminalColor,
+    bg_color: TerminalColor,
 }
 
 impl FrameBufferWriter {
@@ -51,6 +56,8 @@ impl FrameBufferWriter {
             x_pos: BORDER_PADDING,
             y_pos: HEADER_HEIGHT + BORDER_PADDING,
             cursor_visible: false,
+            fg_color: TerminalColor::Standard(COLOR_FG),
+            bg_color: TerminalColor::Standard(COLOR_BG),
         };
         logger.clear();
         logger
@@ -172,12 +179,12 @@ impl FrameBufferWriter {
 
         if self.x_pos > BORDER_PADDING {
             self.x_pos -= CHAR_RASTER_WIDTH + LETTER_SPACING;
-            self.draw_rect(
+            self.draw_rect_color(
                 self.x_pos,
                 self.y_pos,
                 CHAR_RASTER_WIDTH,
                 CHAR_RASTER_HEIGHT.val(),
-                COLOR_BG,
+                self.bg_color,
             );
         } else if self.y_pos > header_bottom {
             self.y_pos -= char_height;
@@ -185,22 +192,186 @@ impl FrameBufferWriter {
         }
     }
 
+    fn set_fg_color(&mut self, color: TerminalColor) {
+        self.fg_color = color;
+    }
+
+    fn set_bg_color(&mut self, color: TerminalColor) {
+        self.bg_color = color;
+    }
+
+    fn reset_colors(&mut self) {
+        self.fg_color = TerminalColor::Standard(COLOR_FG);
+        self.bg_color = TerminalColor::Standard(COLOR_BG);
+    }
+
+    fn parse_escape(&mut self, seq: &str) -> bool {
+        if seq.starts_with("[") {
+            let body = &seq[1..];
+            let mut codes = Vec::new();
+            let mut current = String::new();
+
+            for c in body.chars() {
+                if c == 'm' {
+                    current.push(c);
+                    codes.push(current.clone());
+                    current.clear();
+                } else if c == '[' {
+                    continue;
+                } else {
+                    current.push(c);
+                }
+            }
+
+            for code in codes {
+                let code = code.trim_end_matches('m');
+                let parts: Vec<&str> = code.split(';').collect();
+                let mut i = 0;
+                while i < parts.len() {
+                    match parts[i] {
+                        "0" => self.reset_colors(),
+                        "1" => {}
+                        "30" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(0))),
+                        "31" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(1))),
+                        "32" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(2))),
+                        "33" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(3))),
+                        "34" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(4))),
+                        "35" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(5))),
+                        "36" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(6))),
+                        "37" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(7))),
+                        "39" => self.set_fg_color(TerminalColor::Standard(COLOR_FG)),
+                        "40" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(0))),
+                        "41" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(1))),
+                        "42" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(2))),
+                        "43" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(3))),
+                        "44" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(4))),
+                        "45" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(5))),
+                        "46" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(6))),
+                        "47" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(7))),
+                        "49" => self.set_bg_color(TerminalColor::Standard(COLOR_BG)),
+                        "90" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(8))),
+                        "91" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(9))),
+                        "92" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(10))),
+                        "93" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(11))),
+                        "94" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(12))),
+                        "95" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(13))),
+                        "96" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(14))),
+                        "97" => self.set_fg_color(TerminalColor::Standard(Color::from_ansi_fg(15))),
+                        "100" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(8))),
+                        "101" => self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(9))),
+                        "102" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(10)))
+                        }
+                        "103" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(11)))
+                        }
+                        "104" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(12)))
+                        }
+                        "105" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(13)))
+                        }
+                        "106" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(14)))
+                        }
+                        "107" => {
+                            self.set_bg_color(TerminalColor::Standard(Color::from_ansi_bg(15)))
+                        }
+                        "38" => {
+                            if i + 2 < parts.len() {
+                                if parts[i + 1] == "2" {
+                                    if let (Ok(r), Ok(g), Ok(b)) = (
+                                        parts[i + 2].parse::<u8>(),
+                                        parts[i + 3].parse::<u8>(),
+                                        parts[i + 4].parse::<u8>(),
+                                    ) {
+                                        self.set_fg_color(TerminalColor::Rgb(
+                                            super::colors::RgbColor::new(r, g, b),
+                                        ));
+                                        i += 4;
+                                    }
+                                } else if let Ok(code) = parts[i + 1].parse::<usize>() {
+                                    if let Some(c) = AnsiParser::parse_foreground(code) {
+                                        self.set_fg_color(c);
+                                    }
+                                    i += 1;
+                                }
+                            }
+                        }
+                        "48" => {
+                            if i + 2 < parts.len() {
+                                if parts[i + 1] == "2" {
+                                    if let (Ok(r), Ok(g), Ok(b)) = (
+                                        parts[i + 2].parse::<u8>(),
+                                        parts[i + 3].parse::<u8>(),
+                                        parts[i + 4].parse::<u8>(),
+                                    ) {
+                                        self.set_bg_color(TerminalColor::Rgb(
+                                            super::colors::RgbColor::new(r, g, b),
+                                        ));
+                                        i += 4;
+                                    }
+                                } else if let Ok(code) = parts[i + 1].parse::<usize>() {
+                                    if let Some(c) = AnsiParser::parse_background(code) {
+                                        self.set_bg_color(c);
+                                    }
+                                    i += 1;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            return true;
+        }
+        false
+    }
+
+    fn write_string(&mut self, s: &str) {
+        let mut escape_buf = String::new();
+        let mut in_escape = false;
+
+        for c in s.chars() {
+            if in_escape {
+                escape_buf.push(c);
+                if c == 'm' {
+                    let _ = self.parse_escape(&escape_buf);
+                    escape_buf.clear();
+                    in_escape = false;
+                }
+            } else if c == '\x1b' {
+                in_escape = true;
+                escape_buf.clear();
+            } else {
+                self.write_char(c);
+            }
+        }
+    }
+
     /// Renders a character for the main terminal (White on Black).
     /// Utilizes intensity for anti-aliasing/smoothing.
     fn write_rendered_char(&mut self, rendered_char: RasterizedChar) {
-        let (fg_r, fg_g, fg_b) = COLOR_FG.rgb();
+        let (fg_r, fg_g, fg_b) = self.fg_color.rgb();
+        let (bg_r, bg_g, bg_b) = self.bg_color.rgb();
 
         for (y, row) in rendered_char.raster().iter().enumerate() {
             for (x, byte) in row.iter().enumerate() {
                 let intensity = *byte;
-                // Since background is black (0,0,0), the resulting color
-                // is simply the foreground color scaled by intensity.
                 let color = (
-                    (fg_r as u16 * intensity as u16 / 255) as u8,
-                    (fg_g as u16 * intensity as u16 / 255) as u8,
-                    (fg_b as u16 * intensity as u16 / 255) as u8,
+                    ((fg_r as u16 * intensity as u16) + (bg_r as u16 * (255 - intensity as u16)))
+                        / 255,
+                    ((fg_g as u16 * intensity as u16) + (bg_g as u16 * (255 - intensity as u16)))
+                        / 255,
+                    ((fg_b as u16 * intensity as u16) + (bg_b as u16 * (255 - intensity as u16)))
+                        / 255,
                 );
-                self.write_pixel(self.x_pos + x, self.y_pos + y, color);
+                self.write_pixel(
+                    self.x_pos + x,
+                    self.y_pos + y,
+                    (color.0 as u8, color.1 as u8, color.2 as u8),
+                );
             }
         }
         self.x_pos += rendered_char.width() + LETTER_SPACING;
@@ -232,6 +403,22 @@ impl FrameBufferWriter {
     // --- Drawing Helpers ---
 
     fn draw_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: Color) {
+        let rgb = color.rgb();
+        for dy in 0..height {
+            for dx in 0..width {
+                self.write_pixel(x + dx, y + dy, rgb);
+            }
+        }
+    }
+
+    fn draw_rect_color(
+        &mut self,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        color: TerminalColor,
+    ) {
         let rgb = color.rgb();
         for dy in 0..height {
             for dx in 0..width {
@@ -324,9 +511,7 @@ unsafe impl Sync for FrameBufferWriter {}
 
 impl fmt::Write for FrameBufferWriter {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        for c in s.chars() {
-            self.write_char(c);
-        }
+        self.write_string(s);
         Ok(())
     }
 }
@@ -415,4 +600,52 @@ macro_rules! print {
 macro_rules! println {
     () => ($crate::print!("\n"));
     ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
+}
+
+pub fn set_fg_color(r: u8, g: u8, b: u8) {
+    if let Some(ref mut writer) = *WRITER.lock() {
+        writer.set_fg_color(TerminalColor::Rgb(super::colors::RgbColor::new(r, g, b)));
+    }
+}
+
+pub fn set_bg_color(r: u8, g: u8, b: u8) {
+    if let Some(ref mut writer) = *WRITER.lock() {
+        writer.set_bg_color(TerminalColor::Rgb(super::colors::RgbColor::new(r, g, b)));
+    }
+}
+
+pub fn set_color(fg: TerminalColor, bg: TerminalColor) {
+    if let Some(ref mut writer) = *WRITER.lock() {
+        writer.set_fg_color(fg);
+        writer.set_bg_color(bg);
+    }
+}
+
+pub fn reset_colors() {
+    if let Some(ref mut writer) = *WRITER.lock() {
+        writer.reset_colors();
+    }
+}
+
+#[macro_export]
+macro_rules! print_colored {
+    ($fg:expr, $bg:expr, $($arg:tt)*) => {{
+        use $crate::drivers::graphics::colors::{RgbColor, TerminalColor};
+        $crate::drivers::graphics::framebuffer::set_color(
+            TerminalColor::Rgb($fg),
+            TerminalColor::Rgb($bg),
+        );
+        $crate::print!($($arg)*);
+        $crate::drivers::graphics::framebuffer::reset_colors();
+    }};
+}
+
+#[macro_export]
+macro_rules! print_fg {
+    ($fg:expr, $($arg:tt)*) => {{
+        use $crate::drivers::graphics::colors::{RgbColor, TerminalColor, Color};
+        $crate::drivers::graphics::framebuffer::set_fg_color($fg.r, $fg.g, $fg.b);
+        $crate::print!($($arg)*);
+        $crate::drivers::graphics::framebuffer::reset_colors();
+    }};
 }

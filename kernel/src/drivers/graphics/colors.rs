@@ -21,6 +21,78 @@ pub enum Color {
     BrightWhite = 0xF,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RgbColor {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl RgbColor {
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+
+    pub const BLACK: Self = Self { r: 0, g: 0, b: 0 };
+    pub const WHITE: Self = Self {
+        r: 255,
+        g: 255,
+        b: 255,
+    };
+    pub const RED: Self = Self { r: 255, g: 0, b: 0 };
+    pub const GREEN: Self = Self { r: 0, g: 255, b: 0 };
+    pub const BLUE: Self = Self { r: 0, g: 0, b: 255 };
+    pub const YELLOW: Self = Self {
+        r: 255,
+        g: 255,
+        b: 0,
+    };
+    pub const CYAN: Self = Self {
+        r: 0,
+        g: 255,
+        b: 255,
+    };
+    pub const MAGENTA: Self = Self {
+        r: 255,
+        g: 0,
+        b: 255,
+    };
+}
+
+impl From<Color> for RgbColor {
+    fn from(c: Color) -> Self {
+        let (r, g, b) = c.rgb();
+        Self { r, g, b }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalColor {
+    Standard(Color),
+    Rgb(RgbColor),
+}
+
+impl TerminalColor {
+    pub fn rgb(&self) -> (u8, u8, u8) {
+        match self {
+            TerminalColor::Standard(c) => c.rgb(),
+            TerminalColor::Rgb(c) => (c.r, c.g, c.b),
+        }
+    }
+}
+
+impl From<Color> for TerminalColor {
+    fn from(c: Color) -> Self {
+        TerminalColor::Standard(c)
+    }
+}
+
+impl From<RgbColor> for TerminalColor {
+    fn from(c: RgbColor) -> Self {
+        TerminalColor::Rgb(c)
+    }
+}
+
 impl Color {
     pub fn from_vga_index(code: usize) -> Color {
         match code {
@@ -115,5 +187,55 @@ impl Color {
             Color::BrightYellow => (0xFF, 0xFF, 0x55),
             Color::BrightWhite => (0xFF, 0xFF, 0xFF),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnsiColor {
+    Foreground,
+    Background,
+}
+
+pub struct AnsiParser;
+
+impl AnsiParser {
+    pub fn parse_foreground(code: usize) -> Option<TerminalColor> {
+        match code {
+            0..=15 => Some(TerminalColor::Standard(Color::from_ansi_fg(code))),
+            16..=231 => {
+                let c = code - 16;
+                let r = (c / 36) as u8 * 51;
+                let g = ((c / 6) % 6) as u8 * 51;
+                let b = (c % 6) as u8 * 51;
+                Some(TerminalColor::Rgb(RgbColor::new(r, g, b)))
+            }
+            232..=255 => {
+                let gray = (code - 232) as u8 * 10 + 8;
+                Some(TerminalColor::Rgb(RgbColor::new(gray, gray, gray)))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn parse_background(code: usize) -> Option<TerminalColor> {
+        match code {
+            0..=15 => Some(TerminalColor::Standard(Color::from_ansi_bg(code))),
+            16..=231 => {
+                let c = code - 16;
+                let r = (c / 36) as u8 * 51;
+                let g = ((c / 6) % 6) as u8 * 51;
+                let b = (c % 6) as u8 * 51;
+                Some(TerminalColor::Rgb(RgbColor::new(r, g, b)))
+            }
+            232..=255 => {
+                let gray = (code - 232) as u8 * 10 + 8;
+                Some(TerminalColor::Rgb(RgbColor::new(gray, gray, gray)))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn parse_truecolor(r: u8, g: u8, b: u8) -> TerminalColor {
+        TerminalColor::Rgb(RgbColor::new(r, g, b))
     }
 }
