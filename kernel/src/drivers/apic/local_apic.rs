@@ -33,5 +33,5 @@ pub unsafe fn init_local_apic(
     LAPIC_ADDR.lock().address = local_apic_ptr;
 
     // ACTIVATION: Initialize the timer
-    crate::hardware::timer::init(local_apic_ptr);
+    unsafe { crate::hardware::timer::init(local_apic_ptr) };
 }

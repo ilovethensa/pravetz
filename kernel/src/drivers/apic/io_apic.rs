@@ -30,14 +30,16 @@ pub unsafe fn init(
     // IRQ1 = entry 1 = 0x10 + 1*2 = 0x12 (lower), 0x13 (upper)
 
     // Select and write lower 32 bits of IRQ1 entry
-    ioapic.offset(IOAPIC_REG_SELECT).write_volatile(0x12);
-    ioapic
-        .offset(IOAPIC_REG_WINDOW)
-        .write_volatile(redirection_entry_low);
-
     // Select and write upper 32 bits of IRQ1 entry
-    ioapic.offset(IOAPIC_REG_SELECT).write_volatile(0x13);
-    ioapic
-        .offset(IOAPIC_REG_WINDOW)
-        .write_volatile(redirection_entry_high);
+    unsafe {
+        ioapic.offset(IOAPIC_REG_SELECT).write_volatile(0x12);
+        ioapic
+            .offset(IOAPIC_REG_WINDOW)
+            .write_volatile(redirection_entry_low);
+
+        ioapic.offset(IOAPIC_REG_SELECT).write_volatile(0x13);
+        ioapic
+            .offset(IOAPIC_REG_WINDOW)
+            .write_volatile(redirection_entry_high);
+    }
 }

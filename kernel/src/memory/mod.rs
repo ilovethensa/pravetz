@@ -1,8 +1,6 @@
-use bootloader_api::BootInfo;
 use bootloader_api::info::MemoryRegions;
-use bootloader_api::info::{MemoryRegion, MemoryRegionKind};
-use x86_64::VirtAddr;
 use x86_64::structures::paging::{Mapper, Size4KiB};
+use x86_64::VirtAddr;
 pub mod allocator;
 pub mod paging;
 
@@ -20,7 +18,7 @@ impl<A> Locked<A> {
     }
 
     /// Lock the value and return a MutexGuard.
-    pub fn lock(&self) -> spin::MutexGuard<A> {
+    pub fn lock(&self) -> spin::MutexGuard<'_, A> {
         self.inner.lock()
     }
 }

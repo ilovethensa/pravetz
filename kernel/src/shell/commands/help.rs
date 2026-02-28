@@ -7,8 +7,6 @@ pub fn run(args: &[String]) {
     crate::println!("- Show this help message");
     crate::print!("\x1b[36m  echo\x1b[0m    ");
     crate::println!("- Print text to the screen");
-    crate::print!("\x1b[36m  echo\x1b[0m    ");
-    crate::println!("\x1b[90mUsage: echo <text>\x1b[0m");
     crate::print!("\x1b[36m  clear\x1b[0m    ");
     crate::println!("- Clear the screen");
     crate::print!("\x1b[36m  shutdown\x1b[0m");

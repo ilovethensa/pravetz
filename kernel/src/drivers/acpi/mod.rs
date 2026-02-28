@@ -40,13 +40,15 @@ impl AcpiHandler for ACPI {
         let phys_addr = PhysAddr::new(physical_address as u64);
         let virt_addr = self.physical_memory_offset + phys_addr.as_u64();
 
-        PhysicalMapping::new(
-            physical_address,
-            NonNull::new(virt_addr.as_mut_ptr()).expect("Failed to get virtual address"),
-            size,
-            size,
-            self.clone(),
-        )
+        unsafe {
+            PhysicalMapping::new(
+                physical_address,
+                NonNull::new(virt_addr.as_mut_ptr()).expect("Failed to get virtual address"),
+                size,
+                size,
+                self.clone(),
+            )
+        }
     }
 
     /// Unmap physical memory region from virtual memory

@@ -578,6 +578,7 @@ pub fn update_header_uptime(ticks: u64) {
 }
 
 // Helper to count digits
+#[allow(dead_code)]
 fn digits(n: u64) -> usize {
     if n == 0 {
         return 1;

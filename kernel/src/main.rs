@@ -24,8 +24,8 @@ pub enum QemuExitCode {
     Failed = 0x11,
 }
 
-pub fn exit_qemu(exit_code: QemuExitCode) -> ! {
-    use x86_64::instructions::{nop, port::Port};
+pub fn exit_qemu(_exit_code: QemuExitCode) -> ! {
+    use x86_64::instructions::nop;
 
     loop {
         nop();

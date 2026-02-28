@@ -2,10 +2,10 @@ use alloc::alloc::{GlobalAlloc, Layout};
 use core::ptr::NonNull;
 use linked_list_allocator::Heap;
 use x86_64::{
-    VirtAddr,
     structures::paging::{
-        FrameAllocator, Mapper, Page, PageTableFlags, Size4KiB, mapper::MapToError,
+        mapper::MapToError, FrameAllocator, Mapper, Page, PageTableFlags, Size4KiB,
     },
+    VirtAddr,
 };
 
 use super::Locked;
@@ -26,7 +26,7 @@ unsafe impl GlobalAlloc for Locked<Heap> {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        self.lock().deallocate(NonNull::new_unchecked(ptr), layout)
+        unsafe { self.lock().deallocate(NonNull::new_unchecked(ptr), layout) }
     }
 }
 

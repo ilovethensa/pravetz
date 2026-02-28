@@ -8,21 +8,23 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 /// Initialize the timer
 pub unsafe fn init(local_apic_ptr: *mut u32) {
     // 1. Enable the APIC and set Spurious Interrupt Vector to 0xFF
-    let svr = local_apic_ptr.offset(APICRegisters::Svr as isize / 4);
-    svr.write_volatile(0x1FF);
-
     // 2. Configure the Timer LVT entry (Vector 0x20, Periodic Mode)
-    let lvt_timer = local_apic_ptr.offset(APICRegisters::LvtT as isize / 4);
-    let periodic_bit: u32 = 1 << 17;
-    lvt_timer.write_volatile(0x20 | periodic_bit);
-
     // 3. Set Divide Configuration Register (Divide by 16)
-    let tdcr = local_apic_ptr.offset(APICRegisters::Tdcr as isize / 4);
-    tdcr.write_volatile(0x3);
-
     // 4. Set Initial Count (Start the timer)
-    let ticr = local_apic_ptr.offset(APICRegisters::Ticr as isize / 4);
-    ticr.write_volatile(1_000_000);
+    unsafe {
+        let svr = local_apic_ptr.offset(APICRegisters::Svr as isize / 4);
+        svr.write_volatile(0x1FF);
+
+        let lvt_timer = local_apic_ptr.offset(APICRegisters::LvtT as isize / 4);
+        let periodic_bit: u32 = 1 << 17;
+        lvt_timer.write_volatile(0x20 | periodic_bit);
+
+        let tdcr = local_apic_ptr.offset(APICRegisters::Tdcr as isize / 4);
+        tdcr.write_volatile(0x3);
+
+        let ticr = local_apic_ptr.offset(APICRegisters::Ticr as isize / 4);
+        ticr.write_volatile(1_000_000);
+    }
 }
 
 /// Timer interrupt handler

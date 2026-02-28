@@ -39,7 +39,7 @@ pub fn init(boot_info: &'static mut BootInfo) {
         drivers::graphics::init(buffer, info);
     }
 
-    let total_steps = 5;
+    let _total_steps = 5;
 
     // 1. Initialize GDT and IDT
     interrupts::init();

@@ -60,6 +60,6 @@ extern "x86-interrupt" fn general_protection_fault_handler(
     );
 }
 // Add this handler
-extern "x86-interrupt" fn nmi_handler(_stack_frame: InterruptStackFrame) {
+extern "x86-interrupt" fn _nmi_handler(_stack_frame: InterruptStackFrame) {
     panic!("NMI HANDLER: Non-Maskable Interrupt occurred");
 }

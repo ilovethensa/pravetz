@@ -1,9 +1,9 @@
 //! Paging module
 use bootloader_api::info::{MemoryRegionKind::Usable, MemoryRegions};
 use x86_64::{
-    PhysAddr, VirtAddr,
     registers::control::Cr3,
     structures::paging::{FrameAllocator, OffsetPageTable, PageTable, PhysFrame, Size4KiB},
+    PhysAddr, VirtAddr,
 };
 
 /// A FrameAllocator that returns usable frames from the bootloader's memory

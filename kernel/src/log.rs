@@ -1,7 +1,5 @@
 // kernel/src/log.rs
 
-use crate::serial::_println_serial;
-
 #[macro_export]
 macro_rules! log_warn {
     ($($arg:tt)*) => {{

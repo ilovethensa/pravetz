@@ -30,8 +30,9 @@ pub unsafe fn init(
 ) {
     let acpi = acpi::ACPI::new(physical_memory_offset);
 
-    let acpi_tables =
-        acpi_lib::AcpiTables::from_rsdp(acpi, rsdp).expect("Failed to parse ACPI tables");
+    let acpi_tables = unsafe {
+        acpi_lib::AcpiTables::from_rsdp(acpi, rsdp).expect("Failed to parse ACPI tables")
+    };
 
     let platform_info = acpi_tables
         .platform_info()
@@ -44,12 +45,14 @@ pub unsafe fn init(
 
             let io_apic_addr = apic.io_apics[0].address;
             log::info!("IO APIC address: {:#x}", io_apic_addr);
-            apic::io_apic::init(io_apic_addr as usize, mapper, frame_allocator);
+            unsafe { apic::io_apic::init(io_apic_addr as usize, mapper, frame_allocator) };
             log::info!("IO APIC init complete");
 
             let local_apic_addr = apic.local_apic_address;
             log::info!("Local APIC address: {:#x}", local_apic_addr);
-            apic::local_apic::init_local_apic(local_apic_addr as usize, mapper, frame_allocator);
+            unsafe {
+                apic::local_apic::init_local_apic(local_apic_addr as usize, mapper, frame_allocator)
+            };
             log::info!("Local APIC init complete");
         }
         _ => {
