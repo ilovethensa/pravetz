@@ -5,6 +5,8 @@ use noto_sans_mono_bitmap::{
 };
 use spin::Mutex;
 
+use super::colors::Color;
+
 static WRITER: Mutex<Option<FrameBufferWriter>> = Mutex::new(None);
 
 // --- Configuration ---
@@ -22,9 +24,9 @@ const HEADER_HEIGHT: usize = 20; // Pixels reserved for the top bar
 const OS_NAME: &str = "PRAVETZ v0.1.0";
 
 // --- Color Configuration ---
-const COLOR_BG: (u8, u8, u8) = (0, 0, 0); // Pure Black
-const COLOR_FG: (u8, u8, u8) = (255, 255, 255); // Pure White
-const COLOR_HEADER_BG: (u8, u8, u8) = (0xCD, 0x00, 0x00); // Red #CD0000
+const COLOR_BG: Color = Color::DarkBlack;
+const COLOR_FG: Color = Color::BrightWhite;
+const COLOR_HEADER_BG: Color = Color::DarkRed; // Approximate match for #CD0000
 
 fn get_char_raster(c: char) -> RasterizedChar {
     fn get(c: char) -> Option<RasterizedChar> {
@@ -133,15 +135,17 @@ impl FrameBufferWriter {
     /// Renders a character for the main terminal (White on Black).
     /// Utilizes intensity for anti-aliasing/smoothing.
     fn write_rendered_char(&mut self, rendered_char: RasterizedChar) {
+        let (fg_r, fg_g, fg_b) = COLOR_FG.rgb();
+
         for (y, row) in rendered_char.raster().iter().enumerate() {
             for (x, byte) in row.iter().enumerate() {
                 let intensity = *byte;
                 // Since background is black (0,0,0), the resulting color
                 // is simply the foreground color scaled by intensity.
                 let color = (
-                    (COLOR_FG.0 as u16 * intensity as u16 / 255) as u8,
-                    (COLOR_FG.1 as u16 * intensity as u16 / 255) as u8,
-                    (COLOR_FG.2 as u16 * intensity as u16 / 255) as u8,
+                    (fg_r as u16 * intensity as u16 / 255) as u8,
+                    (fg_g as u16 * intensity as u16 / 255) as u8,
+                    (fg_b as u16 * intensity as u16 / 255) as u8,
                 );
                 self.write_pixel(self.x_pos + x, self.y_pos + y, color);
             }
@@ -174,25 +178,22 @@ impl FrameBufferWriter {
 
     // --- Drawing Helpers ---
 
-    fn draw_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: (u8, u8, u8)) {
+    fn draw_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: Color) {
+        let rgb = color.rgb();
         for dy in 0..height {
             for dx in 0..width {
-                self.write_pixel(x + dx, y + dy, color);
+                self.write_pixel(x + dx, y + dy, rgb);
             }
         }
     }
 
     /// Renders a character with alpha blending (for headers/overlays).
     /// Blends Foreground color over Background color using font intensity.
-    fn write_char_blended(
-        &mut self,
-        x: usize,
-        y: usize,
-        c: char,
-        fg: (u8, u8, u8),
-        bg: (u8, u8, u8),
-    ) {
+    fn write_char_blended(&mut self, x: usize, y: usize, c: char, fg: Color, bg: Color) {
         let raster = get_char_raster(c);
+        let (fg_r, fg_g, fg_b) = fg.rgb();
+        let (bg_r, bg_g, bg_b) = bg.rgb();
+
         for (row_idx, row) in raster.raster().iter().enumerate() {
             for (col_idx, byte) in row.iter().enumerate() {
                 let px = x + col_idx;
@@ -202,9 +203,9 @@ impl FrameBufferWriter {
                     let intensity = *byte as u16;
 
                     // Alpha blending formula: Out = (Fg * Alpha) + (Bg * (1 - Alpha))
-                    let r = ((fg.0 as u16 * intensity) + (bg.0 as u16 * (255 - intensity))) / 255;
-                    let g = ((fg.1 as u16 * intensity) + (bg.1 as u16 * (255 - intensity))) / 255;
-                    let b = ((fg.2 as u16 * intensity) + (bg.2 as u16 * (255 - intensity))) / 255;
+                    let r = ((fg_r as u16 * intensity) + (bg_r as u16 * (255 - intensity))) / 255;
+                    let g = ((fg_g as u16 * intensity) + (bg_g as u16 * (255 - intensity))) / 255;
+                    let b = ((fg_b as u16 * intensity) + (bg_b as u16 * (255 - intensity))) / 255;
 
                     self.write_pixel(px, py, (r as u8, g as u8, b as u8));
                 }
