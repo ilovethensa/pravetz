@@ -1,7 +1,7 @@
 use bootloader_api::info::{FrameBufferInfo, PixelFormat};
 use core::fmt;
 use noto_sans_mono_bitmap::{
-    FontWeight, RasterHeight, RasterizedChar, get_raster, get_raster_width,
+    get_raster, get_raster_width, FontWeight, RasterHeight, RasterizedChar,
 };
 use spin::Mutex;
 
@@ -58,6 +58,11 @@ impl FrameBufferWriter {
 
     fn newline(&mut self) {
         self.y_pos += CHAR_RASTER_HEIGHT.val() + LINE_SPACING;
+
+        if self.y_pos + CHAR_RASTER_HEIGHT.val() >= self.height() {
+            self.scroll_up();
+        }
+
         self.carriage_return();
     }
 
@@ -93,6 +98,49 @@ impl FrameBufferWriter {
         self.info.height
     }
 
+    fn scroll_up(&mut self) {
+        let char_height = CHAR_RASTER_HEIGHT.val() + LINE_SPACING;
+
+        let header_bottom = HEADER_HEIGHT;
+        let content_top = header_bottom + BORDER_PADDING;
+
+        let bytes_per_row = self.info.stride * self.info.bytes_per_pixel;
+
+        let src_start = content_top + char_height;
+        let dst_start = content_top;
+
+        if src_start >= self.height() {
+            self.y_pos = content_top;
+            return;
+        }
+
+        let copy_height = self.height() - src_start;
+        let copy_bytes = copy_height * bytes_per_row;
+        let total_bytes = self.framebuffer.len();
+
+        let dst_bytes = dst_start * bytes_per_row;
+        if copy_bytes <= total_bytes.saturating_sub(dst_bytes) {
+            let src_offset = src_start * bytes_per_row;
+            let dst_offset = dst_start * bytes_per_row;
+            self.framebuffer
+                .copy_within(src_offset..src_offset + copy_bytes, dst_offset);
+
+            let clear_start = self.height() - char_height;
+            let clear_bytes = char_height * bytes_per_row;
+            let clear_offset = clear_start * bytes_per_row;
+            if clear_offset + clear_bytes <= total_bytes {
+                for i in 0..clear_bytes {
+                    self.framebuffer[clear_offset + i] = 0;
+                }
+            }
+        }
+
+        self.y_pos -= char_height;
+        if self.y_pos < content_top {
+            self.y_pos = content_top;
+        }
+    }
+
     fn write_char(&mut self, c: char) {
         match c {
             '\n' => self.newline(),
@@ -106,7 +154,7 @@ impl FrameBufferWriter {
 
                 let new_ypos = self.y_pos + CHAR_RASTER_HEIGHT.val() + BORDER_PADDING;
                 if new_ypos >= self.height() {
-                    self.clear();
+                    self.scroll_up();
                 }
 
                 self.write_rendered_char(get_char_raster(c));
@@ -115,13 +163,15 @@ impl FrameBufferWriter {
     }
 
     fn backspace(&mut self) {
-        if self.y_pos < HEADER_HEIGHT + BORDER_PADDING {
-            self.y_pos = HEADER_HEIGHT + BORDER_PADDING;
+        let header_bottom = HEADER_HEIGHT + BORDER_PADDING;
+        let char_height = CHAR_RASTER_HEIGHT.val() + LINE_SPACING;
+
+        if self.y_pos < header_bottom {
+            self.y_pos = header_bottom;
         }
 
         if self.x_pos > BORDER_PADDING {
             self.x_pos -= CHAR_RASTER_WIDTH + LETTER_SPACING;
-            // Erase with Black
             self.draw_rect(
                 self.x_pos,
                 self.y_pos,
@@ -129,6 +179,9 @@ impl FrameBufferWriter {
                 CHAR_RASTER_HEIGHT.val(),
                 COLOR_BG,
             );
+        } else if self.y_pos > header_bottom {
+            self.y_pos -= char_height;
+            self.x_pos = self.width() - CHAR_RASTER_WIDTH - BORDER_PADDING;
         }
     }
 
