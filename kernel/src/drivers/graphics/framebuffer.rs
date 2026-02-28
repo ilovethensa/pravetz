@@ -19,7 +19,12 @@ const FONT_WEIGHT: FontWeight = FontWeight::Regular;
 
 // --- Header Configuration ---
 const HEADER_HEIGHT: usize = 20; // Pixels reserved for the top bar
-const OS_NAME: &str = "BASIC OS v0.1.0";
+const OS_NAME: &str = "PRAVETZ v0.1.0";
+
+// --- Color Configuration ---
+const COLOR_BG: (u8, u8, u8) = (0, 0, 0); // Pure Black
+const COLOR_FG: (u8, u8, u8) = (255, 255, 255); // Pure White
+const COLOR_HEADER_BG: (u8, u8, u8) = (0xCD, 0x00, 0x00); // Red #CD0000
 
 fn get_char_raster(c: char) -> RasterizedChar {
     fn get(c: char) -> Option<RasterizedChar> {
@@ -42,7 +47,7 @@ impl FrameBufferWriter {
             framebuffer,
             info,
             x_pos: BORDER_PADDING,
-            y_pos: HEADER_HEIGHT + BORDER_PADDING, // Start text below the header
+            y_pos: HEADER_HEIGHT + BORDER_PADDING,
             cursor_visible: false,
         };
         logger.clear();
@@ -63,17 +68,17 @@ impl FrameBufferWriter {
         // 1. Clear the entire framebuffer to black (0)
         self.framebuffer.fill(0);
 
-        // 2. Draw the Header Background (Amber)
-        self.draw_rect(0, 0, self.width(), HEADER_HEIGHT, 0xFF);
+        // 2. Draw the Header Background (Red)
+        self.draw_rect(0, 0, self.width(), HEADER_HEIGHT, COLOR_HEADER_BG);
 
-        // 3. Draw Header Text (Inverted: Black text on Amber)
+        // 3. Draw Header Text (White text on Red background, blended)
         let mut x_offset = 10;
         for c in OS_NAME.chars() {
-            self.write_char_absolute(x_offset, 2, c);
+            self.write_char_blended(x_offset, 2, c, COLOR_FG, COLOR_HEADER_BG);
             x_offset += CHAR_RASTER_WIDTH;
         }
 
-        // 4. Reset cursor to below the header
+        // 4. Reset cursor
         self.x_pos = BORDER_PADDING;
         self.y_pos = HEADER_HEIGHT + BORDER_PADDING;
     }
@@ -114,31 +119,47 @@ impl FrameBufferWriter {
 
         if self.x_pos > BORDER_PADDING {
             self.x_pos -= CHAR_RASTER_WIDTH + LETTER_SPACING;
-            for y in 0..CHAR_RASTER_HEIGHT.val() as usize {
-                for x in 0..CHAR_RASTER_WIDTH {
-                    self.write_pixel(self.x_pos + x, self.y_pos + y, 0);
-                }
-            }
+            // Erase with Black
+            self.draw_rect(
+                self.x_pos,
+                self.y_pos,
+                CHAR_RASTER_WIDTH,
+                CHAR_RASTER_HEIGHT.val(),
+                COLOR_BG,
+            );
         }
     }
 
+    /// Renders a character for the main terminal (White on Black).
+    /// Utilizes intensity for anti-aliasing/smoothing.
     fn write_rendered_char(&mut self, rendered_char: RasterizedChar) {
         for (y, row) in rendered_char.raster().iter().enumerate() {
             for (x, byte) in row.iter().enumerate() {
-                self.write_pixel(self.x_pos + x, self.y_pos + y, *byte);
+                let intensity = *byte;
+                // Since background is black (0,0,0), the resulting color
+                // is simply the foreground color scaled by intensity.
+                let color = (
+                    (COLOR_FG.0 as u16 * intensity as u16 / 255) as u8,
+                    (COLOR_FG.1 as u16 * intensity as u16 / 255) as u8,
+                    (COLOR_FG.2 as u16 * intensity as u16 / 255) as u8,
+                );
+                self.write_pixel(self.x_pos + x, self.y_pos + y, color);
             }
         }
         self.x_pos += rendered_char.width() + LETTER_SPACING;
     }
 
-    fn write_pixel(&mut self, x: usize, y: usize, intensity: u8) {
+    fn write_pixel(&mut self, x: usize, y: usize, color: (u8, u8, u8)) {
         let pixel_offset = y * self.info.stride + x;
-        let amber = intensity;
+        let (r, g, b) = color;
 
-        let color = match self.info.pixel_format {
-            PixelFormat::Rgb => [amber, amber / 2, 0, 0],
-            PixelFormat::Bgr => [0, amber / 2, amber, 0],
-            PixelFormat::U8 => [if intensity > 200 { 0xf } else { 0 }, 0, 0, 0],
+        let color_bytes = match self.info.pixel_format {
+            PixelFormat::Rgb => [r, g, b, 0],
+            PixelFormat::Bgr => [b, g, r, 0],
+            PixelFormat::U8 => {
+                let gray = (r as u16 + g as u16 + b as u16) / 3;
+                [gray as u8, 0, 0, 0]
+            }
             other => panic!("pixel format {:?} not supported", other),
         };
 
@@ -147,13 +168,13 @@ impl FrameBufferWriter {
 
         if byte_offset + bytes_per_pixel <= self.framebuffer.len() {
             self.framebuffer[byte_offset..(byte_offset + bytes_per_pixel)]
-                .copy_from_slice(&color[..bytes_per_pixel]);
+                .copy_from_slice(&color_bytes[..bytes_per_pixel]);
         }
     }
 
     // --- Drawing Helpers ---
 
-    fn draw_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u8) {
+    fn draw_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: (u8, u8, u8)) {
         for dy in 0..height {
             for dx in 0..width {
                 self.write_pixel(x + dx, y + dy, color);
@@ -161,28 +182,44 @@ impl FrameBufferWriter {
         }
     }
 
-    fn write_char_absolute(&mut self, x: usize, y: usize, c: char) {
+    /// Renders a character with alpha blending (for headers/overlays).
+    /// Blends Foreground color over Background color using font intensity.
+    fn write_char_blended(
+        &mut self,
+        x: usize,
+        y: usize,
+        c: char,
+        fg: (u8, u8, u8),
+        bg: (u8, u8, u8),
+    ) {
         let raster = get_char_raster(c);
         for (row_idx, row) in raster.raster().iter().enumerate() {
             for (col_idx, byte) in row.iter().enumerate() {
                 let px = x + col_idx;
                 let py = y + row_idx;
+
                 if px < self.width() && py < self.height() {
-                    let inverted_intensity = 255 - byte;
-                    self.write_pixel(px, py, inverted_intensity);
+                    let intensity = *byte as u16;
+
+                    // Alpha blending formula: Out = (Fg * Alpha) + (Bg * (1 - Alpha))
+                    let r = ((fg.0 as u16 * intensity) + (bg.0 as u16 * (255 - intensity))) / 255;
+                    let g = ((fg.1 as u16 * intensity) + (bg.1 as u16 * (255 - intensity))) / 255;
+                    let b = ((fg.2 as u16 * intensity) + (bg.2 as u16 * (255 - intensity))) / 255;
+
+                    self.write_pixel(px, py, (r as u8, g as u8, b as u8));
                 }
             }
         }
     }
 
-    // Writes a number at an absolute position (Helper for stats)
+    // Helper specifically for the stats update in the header
     fn write_int_absolute(&mut self, x: usize, y: usize, mut num: u64) {
         if num == 0 {
-            self.write_char_absolute(x, y, '0');
+            self.write_char_blended(x, y, '0', COLOR_FG, COLOR_HEADER_BG);
             return;
         }
 
-        let mut buffer = [0u8; 20]; // Max 20 digits for u64
+        let mut buffer = [0u8; 20];
         let mut i = 0;
 
         while num > 0 {
@@ -191,14 +228,15 @@ impl FrameBufferWriter {
             i += 1;
         }
 
-        // Write digits in reverse order
-        let start_x = x; // Alignment helper
+        let start_x = x;
         let mut written_chars = 0;
         for j in (0..i).rev() {
-            self.write_char_absolute(
+            self.write_char_blended(
                 start_x + (written_chars * CHAR_RASTER_WIDTH),
                 y,
                 buffer[j] as char,
+                COLOR_FG,
+                COLOR_HEADER_BG,
             );
             written_chars += 1;
         }
@@ -207,19 +245,23 @@ impl FrameBufferWriter {
     // --- Cursor Logic ---
 
     fn draw_cursor(&mut self) {
-        for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
-            for dx in 0..CHAR_RASTER_WIDTH {
-                self.write_pixel(self.x_pos + dx, self.y_pos + dy, 0xFF);
-            }
-        }
+        self.draw_rect(
+            self.x_pos,
+            self.y_pos,
+            CHAR_RASTER_WIDTH,
+            CHAR_RASTER_HEIGHT.val(),
+            COLOR_FG,
+        );
     }
 
     fn erase_cursor(&mut self) {
-        for dy in 0..CHAR_RASTER_HEIGHT.val() as usize {
-            for dx in 0..CHAR_RASTER_WIDTH {
-                self.write_pixel(self.x_pos + dx, self.y_pos + dy, 0);
-            }
-        }
+        self.draw_rect(
+            self.x_pos,
+            self.y_pos,
+            CHAR_RASTER_WIDTH,
+            CHAR_RASTER_HEIGHT.val(),
+            COLOR_BG,
+        );
     }
 }
 
@@ -273,29 +315,25 @@ pub fn _print(args: fmt::Arguments) {
     }
 }
 
-// --- 1.B: Dynamic Stats ---
+// --- Dynamic Stats ---
 /// Updates the header with uptime ticks. Called by Timer.
 pub fn update_header_uptime(ticks: u64) {
     if let Some(mut guard) = WRITER.try_lock() {
         if let Some(ref mut writer) = *guard {
-            // 1. Clear right side of header
+            // 1. Clear right side of header (Red Background)
             let clear_x = writer.width() - 150;
-            writer.draw_rect(clear_x, 0, 150, HEADER_HEIGHT, 0xFF); // Amber background
+            writer.draw_rect(clear_x, 0, 150, HEADER_HEIGHT, COLOR_HEADER_BG);
 
-            // 2. Draw "Up: " label
+            // 2. Draw "Up: " label (White text blended on Red)
             let label = "Up: ";
             let mut x = clear_x + 5;
             for c in label.chars() {
-                writer.write_char_absolute(x, 2, c);
+                writer.write_char_blended(x, 2, c, COLOR_FG, COLOR_HEADER_BG);
                 x += CHAR_RASTER_WIDTH;
             }
 
             // 3. Draw number
             writer.write_int_absolute(x, 2, ticks);
-
-            // 4. Draw " ticks"
-            x += (digits(ticks) + 1) * CHAR_RASTER_WIDTH;
-            // We can skip units to save space/logic
         }
     }
 }
@@ -312,32 +350,6 @@ fn digits(n: u64) -> usize {
         count += 1;
     }
     count
-}
-
-// --- 3.A: Boot Progress Bar ---
-/// Draws a progress bar at the bottom of the screen
-pub fn draw_boot_progress(current: usize, total: usize) {
-    if let Some(ref mut writer) = *WRITER.lock() {
-        let bar_width = writer.width() - 40; // 20px padding each side
-        let bar_height = 10;
-        let x_start = 20;
-        let y_start = writer.height() - 30; // Near bottom
-
-        // 1. Draw empty bar outline (Amber)
-        writer.draw_rect(x_start, y_start, bar_width, bar_height, 0xFF);
-        // Clear inside (Black)
-        writer.draw_rect(x_start + 2, y_start + 2, bar_width - 4, bar_height - 4, 0);
-
-        // 2. Fill progress
-        let progress_width = (bar_width - 4) * current / total;
-        writer.draw_rect(
-            x_start + 2,
-            y_start + 2,
-            progress_width,
-            bar_height - 4,
-            0xFF,
-        );
-    }
 }
 
 #[macro_export]
